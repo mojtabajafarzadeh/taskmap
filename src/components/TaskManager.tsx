@@ -79,11 +79,22 @@ export default function TaskManager() {
   }
 
   async function toggle(task: Task) {
-    setTasks((prev) => prev.map((x) => (x.id === task.id ? { ...x, done: !x.done } : x)));
+    const next = !task.done;
+    setTasks((prev) => prev.map((x) => (x.id === task.id ? { ...x, done: next } : x)));
+    // رنگ خانه همان روز بلافاصله با تغییر تیک به‌روز می‌شود؛ منتظر
+    // پاسخ سرور و بارگذاری کامل آمار نمی‌مانیم.
+    setStats((prev) => {
+      const s = prev[selected];
+      if (!s) return prev;
+      return {
+        ...prev,
+        [selected]: { ...s, done: Math.max(0, Math.min(s.total, s.done + (next ? 1 : -1))) },
+      };
+    });
     await fetch(`/api/tasks/${task.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ date: selected, done: !task.done }),
+      body: JSON.stringify({ date: selected, done: next }),
     });
     await refresh();
   }
