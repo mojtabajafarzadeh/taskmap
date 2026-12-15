@@ -138,6 +138,11 @@ docker run -d --name taskmap --restart unless-stopped -p 8080:8080 \
 - Without `TELEGRAM_BOT_TOKEN`, the app stays in local single-user mode and the
   API is unauthenticated (bind to `127.0.0.1`; do not expose it publicly).
 
+Persian overview, setup checklist and privacy notes:
+[docs/telegram-fa.md](docs/telegram-fa.md). The same user-facing guide is
+available from the **راهنما** button inside the app and from the bot’s
+**📖 راهنمای کامل (Mini App)** button.
+
 ## Quick start (release package)
 
 Download the latest release from

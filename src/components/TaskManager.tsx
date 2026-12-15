@@ -48,6 +48,7 @@ export default function TaskManager({ telegramMode = false, botUsername = null }
   const [title, setTitle] = useState("");
   const [askTypeDate, setAskTypeDate] = useState<string | null>(null);
   const [toDelete, setToDelete] = useState<DeleteTarget | null>(null);
+  const [showGuide, setShowGuide] = useState(false);
   const [deleteError, setDeleteError] = useState("");
   const [deleting, setDeleting] = useState(false);
   const [intensityMode, setIntensityMode] = useState<IntensityMode>("per-day");
@@ -217,6 +218,8 @@ export default function TaskManager({ telegramMode = false, botUsername = null }
       window.setTimeout(() => {
         document.getElementById("activity-section")?.scrollIntoView({ block: "start" });
       }, 120);
+    } else if (params.action === "guide") {
+      window.setTimeout(() => setShowGuide(true), 120);
     }
   }, [telegramChecked, bootstrapped, today, selected]);
 
@@ -224,12 +227,16 @@ export default function TaskManager({ telegramMode = false, botUsername = null }
   useEffect(() => {
     const back = getTelegramWebApp()?.BackButton;
     if (!back) return;
-    const visible = Boolean(askTypeDate || toDelete);
+    const visible = Boolean(askTypeDate || toDelete || showGuide);
     if (!visible) {
       back.hide();
       return;
     }
     const onBack = () => {
+      if (showGuide) {
+        setShowGuide(false);
+        return;
+      }
       if (toDelete) {
         if (!deleting) setToDelete(null);
         return;
@@ -241,7 +248,7 @@ export default function TaskManager({ telegramMode = false, botUsername = null }
     return () => {
       back.offClick(onBack);
     };
-  }, [askTypeDate, toDelete, deleting]);
+  }, [askTypeDate, toDelete, deleting, showGuide]);
 
   const loadStats = useCallback(async (t: string) => {
     const seq = ++statsSeq.current;
@@ -505,6 +512,16 @@ export default function TaskManager({ telegramMode = false, botUsername = null }
         </div>
         <div className="relative flex items-center gap-1.5 sm:gap-2">
           <PwaInstall />
+          <button
+            type="button"
+            onClick={() => setShowGuide(true)}
+            aria-label="راهنمای تسک‌مپ"
+            title="راهنما"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-md border border-btn-secondary-border bg-btn-secondary px-2.5 text-sm font-semibold text-fg hover:bg-btn-secondary-hover"
+          >
+            <span aria-hidden="true">؟</span>
+            <span className="hidden sm:inline">راهنما</span>
+          </button>
           <ThemeToggle />
         </div>
         <div className="col-span-2 grid grid-cols-3 gap-2 text-center sm:gap-3">
@@ -791,6 +808,35 @@ export default function TaskManager({ telegramMode = false, botUsername = null }
               className="mt-2 w-full rounded-md px-4 py-2 text-sm text-fg-muted hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-60"
             >
               انصراف
+            </button>
+          </div>
+        </div>
+      )}
+
+      {showGuide && (
+        <div
+          className="fixed inset-0 z-50 grid place-items-center bg-overlay task-dialog-overlay"
+          onClick={() => setShowGuide(false)}
+        >
+          <div
+            className="max-h-full w-full max-w-md overflow-y-auto rounded-md border border-border bg-surface p-4 sm:p-5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="mb-3 text-base font-semibold text-fg">راهنمای تسک‌مپ</h3>
+            <ul className="list-disc space-y-2 pr-5 text-sm leading-6 text-fg-muted">
+              <li>تیک زدن هر تسک همان «تایید انجام» است؛ برای برگرداندن، دوباره روی همان دکمه بزن.</li>
+              <li>در پیام ربات می‌توانی تسک را تیک بزنی، با تایید درجا حذف کنی، بین روزها جابه‌جا شوی و آمار ببینی.</li>
+              <li>افزودن تسک، تقویم و تنظیمات در Mini App است؛ دکمه‌های شیشه‌ای متن نمی‌گیرند.</li>
+              <li>هر کاربر دادهٔ جدا دارد. عنوان تسک‌ها از تلگرام عبور می‌کند و روی سرور تسک‌مپ ذخیره می‌شود.</li>
+              <li>«امروز» با منطقهٔ زمانی حساب تو محاسبه می‌شود و از دستگاه همگام می‌شود.</li>
+              <li>داخل تلگرام نصب PWA نمایش داده نمی‌شود؛ در مرورگر می‌توانی نسخهٔ وب را نصب کنی.</li>
+              <li>راهنمای کامل راه‌اندازی، امنیت و حریم خصوصی در مستندات پروژه است.</li>
+            </ul>
+            <button
+              onClick={() => setShowGuide(false)}
+              className="mt-4 w-full rounded-md border border-border px-4 py-2 text-sm text-fg hover:bg-surface-muted"
+            >
+              بستن
             </button>
           </div>
         </div>

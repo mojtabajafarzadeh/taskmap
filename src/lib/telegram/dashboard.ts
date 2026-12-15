@@ -235,13 +235,16 @@ function buildHelp(date: string): DashboardPayload {
     "• «امروز» با منطقهٔ زمانی حساب تو محاسبه می‌شود.",
     "• این پیام با هر دکمه به‌روز می‌شود و پیام جدیدی فرستاده نمی‌شود.",
   ].join("\n");
-  const rows: InlineKeyboardButton[][] = [
-    [{ text: "📅 برگشت", callback_data: callbackViewDate(date) }],
-  ];
+  const rows: InlineKeyboardButton[][] = [];
+  const guideUrl = webAppUrl({ date, action: "guide" });
+  if (guideUrl) {
+    rows.push([{ text: "📖 راهنمای کامل (Mini App)", web_app: { url: guideUrl } }]);
+  }
   const calendarUrl = webAppUrl({ date });
   if (calendarUrl) {
-    rows.unshift([{ text: "🗓 تقویم و نقشه (Mini App)", web_app: { url: calendarUrl } }]);
+    rows.push([{ text: "🗓 تقویم و نقشه (Mini App)", web_app: { url: calendarUrl } }]);
   }
+  rows.push([{ text: "📅 برگشت", callback_data: callbackViewDate(date) }]);
   return { text, replyMarkup: { inline_keyboard: rows } };
 }
 

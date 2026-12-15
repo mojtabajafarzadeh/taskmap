@@ -70,7 +70,7 @@ export function getStartParams(): { date?: string; action?: string } {
   const date = search.get("date");
   const action = search.get("action");
   if (date && isValidDate(date)) out.date = date;
-  if (action === "add" || action === "settings") out.action = action;
+  if (action === "add" || action === "settings" || action === "guide") out.action = action;
 
   const startParam =
     search.get("tgWebAppStartParam") ??
@@ -82,10 +82,12 @@ export function getStartParams(): { date?: string; action?: string } {
       const pDate = params.get("date");
       const pAction = params.get("action");
       if (!out.date && pDate && isValidDate(pDate)) out.date = pDate;
-      if (!out.action && (pAction === "add" || pAction === "settings")) out.action = pAction;
+      if (!out.action && (pAction === "add" || pAction === "settings" || pAction === "guide")) {
+        out.action = pAction;
+      }
     } else if (!out.date && isValidDate(startParam)) {
       out.date = startParam;
-    } else if (!out.action && (startParam === "add" || startParam === "settings")) {
+    } else if (!out.action && (startParam === "add" || startParam === "settings" || startParam === "guide")) {
       out.action = startParam;
     }
   }
