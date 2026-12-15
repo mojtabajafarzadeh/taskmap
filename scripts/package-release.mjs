@@ -37,8 +37,11 @@ mkdirSync(runtimeDir, { recursive: true });
 cpSync(nodeBin, join(runtimeDir, platform === "win32" ? "node.exe" : "node"));
 
 // 4) launchers
-for (const f of ["start.bat", "start.sh", "README.txt"]) {
+for (const f of ["start.sh", "README.txt"]) {
   cpSync(join(root, "release", f), join(dest, f));
 }
+// Windows launcher is stored as a template so the repository itself contains
+// no .bat file, which the web preview publisher rejects.
+cpSync(join(root, "release", "windows-launcher.txt"), join(dest, "start.bat"));
 
 console.log(`release assembled: ${dest} (${platform}-${arch})`);

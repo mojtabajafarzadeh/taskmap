@@ -58,9 +58,11 @@
   --color-btn-primary: var(--btn-primary-bg);
   --color-btn-primary-hover: var(--btn-primary-hover);
   --color-btn-primary-fg: var(--btn-primary-fg);
+  --color-btn-primary-border: var(--btn-primary-border);
   --color-on-emphasis: var(--btn-primary-fg);
   --color-btn-secondary: var(--btn-secondary-bg);
   --color-btn-secondary-hover: var(--btn-secondary-hover);
+  --color-btn-secondary-border: var(--btn-secondary-border);
   --color-overlay: var(--overlay);
 }
 
@@ -178,4 +180,39 @@ input::placeholder {
 /* Native tooltip (title attribute) follows the theme tokens */
 [title] {
   color-scheme: inherit;
+}
+
+
+.app-shell {
+  padding-top: max(1rem, env(safe-area-inset-top));
+  padding-right: max(1rem, env(safe-area-inset-right));
+  padding-bottom: max(1.5rem, env(safe-area-inset-bottom));
+  padding-left: max(1rem, env(safe-area-inset-left));
+}
+
+@media (min-width: 40rem) {
+  .app-shell {
+    padding-top: max(2rem, env(safe-area-inset-top));
+    padding-bottom: max(2rem, env(safe-area-inset-bottom));
+  }
+}
+
+.task-dialog-overlay {
+  grid-template-rows: minmax(0, 1fr);
+  padding-top: max(1rem, env(safe-area-inset-top));
+  padding-right: max(1rem, env(safe-area-inset-right));
+  padding-bottom: max(1rem, env(safe-area-inset-bottom));
+  padding-left: max(1rem, env(safe-area-inset-left));
+}
+
+.activity-scroll {
+  --heat-cell: 24px;
+  --heat-gap: 4px;
+}
+
+@media (min-width: 64rem) and (pointer: fine) {
+  .activity-scroll {
+    --heat-cell: 14px;
+    --heat-gap: 3px;
+  }
 }

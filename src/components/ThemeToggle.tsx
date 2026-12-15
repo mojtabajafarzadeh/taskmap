@@ -73,7 +73,7 @@ export default function ThemeToggle() {
       onClick={toggle}
       aria-label="تغییر تم"
       title="تغییر تم"
-      className="grid h-10 w-10 place-items-center rounded-md border border-btn-secondary-border bg-btn-secondary text-fg-muted hover:bg-btn-secondary-hover hover:text-fg"
+      className="grid h-11 w-11 place-items-center rounded-md border border-btn-secondary-border bg-btn-secondary text-fg-muted hover:bg-btn-secondary-hover hover:text-fg"
     >
       <span className="grid place-items-center">
         <SunIcon />

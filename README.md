@@ -17,7 +17,7 @@ you run the app on your own machine and your data stays there.
   labels on top and the year centered under its own span. Click any day to see
   and edit that day's tasks.
 - **Task types** — one-time tasks for a single day, and daily (recurring)
-  tasks that repeat from the day they are created until you stop them.
+  tasks that repeat from today (or a selected future day) until you stop them.
 - **Intensity modes** — choose how green a day gets:
   - *Per-day*: the day's own task count is the full-green mark — ticking every
     task fills the cell completely.
@@ -32,6 +32,21 @@ you run the app on your own machine and your data stays there.
   `next/font`, with font synthesis disabled so bold text never gets faked.
 - **Standalone releases** — Windows and Linux packages with Node.js bundled;
   no installation step required.
+- **Installable web app (PWA)** — open TaskMap in a standalone window from your
+  phone’s home screen or desktop.
+
+## Install as a web app
+
+Open TaskMap over HTTPS (or `localhost` / `127.0.0.1` on the same device).
+On iPhone or iPad, open it in Safari, choose **Share → Add to Home Screen**,
+and enable **Open as Web App** if shown. On Android or desktop Chromium, use
+TaskMap's install button or choose **Install app** in the browser menu.
+
+Installation does not move the SQLite database to the phone or enable offline
+editing. The app still needs to reach its server to read or change tasks; if
+it can't, an offline screen offers a retry. Use a trusted HTTPS deployment
+for another device; do not expose an unauthenticated TaskMap instance to the
+public internet. The FreeMilk preview's container storage is temporary.
 
 ## Quick start (release package)
 
@@ -105,17 +120,22 @@ automatically on first run — no migration step needed.
 | `GET /api/stats?from=&to=` | Per-day `{total, done}` counts over a range                     |
 
 Dates in the API are Gregorian `YYYY-MM-DD` keys; the UI converts them to
-Jalali for display. Daily tasks start on the day they are created, never on a
-past day selected in the calendar.
+Jalali for display. "Today" is the local calendar date of the machine running
+TaskMap — the browser and the local server both use local time, never UTC. The
+UI refreshes "today" at local midnight and when the tab regains focus. Daily
+tasks created from a past day start today; created on a future day, they start
+on that day. They never start in the past.
 
 ## Releasing
 
-Push a `v*` tag and GitHub Actions builds both packages and publishes them on
-a new Release:
+Bump `version` in `package.json` (and `package-lock.json`) and push to `main`;
+GitHub Actions builds both packages and publishes them on a new Release tagged
+`v<version>` if that tag does not exist yet. Pushing a `v*` tag manually also
+builds and publishes that tag:
 
 ```sh
-git tag -a v0.1.2 -m "v0.1.2"
-git push origin v0.1.2
+git tag -a v0.2.0 -m "v0.2.0"
+git push origin v0.2.0
 ```
 
 Assets produced per release: `taskmap-windows-x64.zip` and

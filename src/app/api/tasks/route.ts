@@ -1,5 +1,6 @@
 import { db } from "@/db";
 import { tasks } from "@/db/schema";
+import { dailyStartDate, todayKey } from "@/lib/dates";
 import { getTasksForDate, isValidDate } from "@/lib/tasks";
 
 export const dynamic = "force-dynamic";
@@ -20,10 +21,10 @@ export async function POST(req: Request) {
   if (!isValidDate(body?.date)) {
     return Response.json({ error: "تاریخ نامعتبر است" }, { status: 400 });
   }
-  // یک تسک روزانه از روز ساخت به جلو تکرار می‌شود، نه از روز انتخاب‌شده
-  // در تقویم؛ وگرنه افزودن آن روی یک روز گذشته کل آینده را رنگ می‌کند.
-  const today = new Date().toISOString().slice(0, 10);
-  const startDate = type === "daily" && body.date < today ? today : body.date;
+  const date = body.date;
+  // «امروز» تاریخ محلی دستگاه است، نه UTC؛ تسک روزانه از امروز (برای روز
+  // گذشته/امروز) یا از روز انتخاب‌شدهٔ آینده شروع می‌شود و هرگز به گذشته برنمی‌گردد.
+  const startDate = type === "daily" ? dailyStartDate(date, todayKey()) : date;
   const [row] = await db
     .insert(tasks)
     .values({ title, type, startDate })

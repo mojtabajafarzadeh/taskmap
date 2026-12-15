@@ -4,6 +4,16 @@ export function toKey(d: Date) {
   return `${d.getFullYear()}-${m}-${day}`;
 }
 
+/** قرارداد «امروز»: تاریخ میلادیِ محلیِ دستگاه اجراکننده (نه UTC) */
+export function todayKey(now = new Date()) {
+  return toKey(now);
+}
+
+/** شروع تسک روزانه: امروز برای روز گذشته/امروز، خود روز برای تاریخ آینده */
+export function dailyStartDate(selectedDate: string, today = todayKey()) {
+  return selectedDate < today ? today : selectedDate;
+}
+
 export function fromKey(key: string) {
   const [y, m, d] = key.split("-").map(Number);
   return new Date(y, m - 1, d, 12, 0, 0);

@@ -81,76 +81,71 @@ export default function Heatmap({
   });
 
   return (
-    <div className="overflow-x-auto pb-2" dir="ltr">
-      <div className="inline-flex gap-2">
-        <div className="flex flex-col gap-[3px] pt-[18px] text-[10px] text-fg-muted">
-          {DAY_LABELS.map((l, i) => (
-            <div key={i} className="flex h-[14px] items-center">
-              {i % 2 === 0 ? l : ""}
+    <>
+      <p className="mb-2 text-xs leading-5 text-fg-muted lg:hidden">برای دیدن روزهای قبل، تقویم را به‌صورت افقی بکش.</p>
+      <div className="activity-scroll max-w-full overflow-x-auto overscroll-x-contain" dir="rtl" role="region" aria-label="تقویم فعالیت، قابل پیمایش افقی">
+        <div className="w-max py-1 pr-1" dir="ltr">
+          <div className="flex">
+            <div className="flex w-[18px] shrink-0 flex-col gap-(--heat-gap) pt-[18px] text-[10px] text-fg-muted" aria-hidden="true">
+              {DAY_LABELS.map((label, i) => (
+                <div key={i} className="flex h-(--heat-cell) items-center">{i % 2 === 0 ? label : ""}</div>
+              ))}
             </div>
-          ))}
-        </div>
-        <div>
-          <div className="mb-1 flex gap-[3px] text-[10px] text-fg-muted">
-            {monthLabels.map((l, i) => (
-              <div key={i} className="relative h-[14px] w-[14px]">
-                <span className="absolute left-0 whitespace-nowrap">{l}</span>
+            <div>
+              <div className="mb-1 flex gap-(--heat-gap) text-[10px] text-fg-muted" aria-hidden="true">
+                {monthLabels.map((label, i) => (
+                  <div key={i} className="relative h-[14px] w-(--heat-cell)">
+                    <span className="absolute left-0 whitespace-nowrap">{label}</span>
+                  </div>
+                ))}
               </div>
-            ))}
+              <div className="flex gap-(--heat-gap)">
+                {weeks.map((week, wi) => (
+                  <div key={wi} className="flex flex-col gap-(--heat-gap)">
+                    {week.map((day) => {
+                      const future = day > today;
+                      const s = stats[day];
+                      const pct = s && s.total ? Math.round((s.done / s.total) * 100) : 0;
+                      const title = `${formatFull(day)}${
+                        s ? ` — ${fa(s.done)} از ${fa(s.total)} (${fa(pct)}٪)` : " — بدون تسک"
+                      }`;
+                      return (
+                        <button
+                          key={day}
+                          type="button"
+                          title={title}
+                          aria-label={title}
+                          aria-pressed={selected === day}
+                          aria-current={day === today ? "date" : undefined}
+                          onClick={() => onSelect(day)}
+                          className={`relative size-(--heat-cell) rounded-[3px] border focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent ${
+                            selected === day ? "border-accent ring-1 ring-accent" : day === today ? "border-accent" : "border-transparent"
+                          } ${future && day !== selected ? "opacity-50" : ""}`}
+                          style={{ backgroundColor: colorFor(s, mode, fixedMax), boxShadow: selected === day ? undefined : "var(--heat-shadow)" }}
+                        />
+                      );
+                    })}
+                  </div>
+                ))}
+              </div>
+            </div>
           </div>
-          <div className="flex gap-[3px]">
-            {weeks.map((week, wi) => (
-              <div key={wi} className="flex flex-col gap-[3px]">
-                {week.map((day) => {
-                  const future = day > today;
-                  // آینده‌ای که چیزی در آن تیک نخورده خالی می‌ماند (تسک‌های
-                  // روزانه در آمار آن روز شمرده می‌شوند و سلول را سبزِ کاذب
-                  // می‌کردند)؛ اما اگر برای روزی در آینده تسکی تیک خورده
-                  // باشد، همان آمار نمایش داده می‌شود و سلول سبز می‌شود.
-                  const raw = stats[day];
-                  const s = future && (!raw || raw.done === 0) ? undefined : raw;
-                  const pct = s && s.total ? Math.round((s.done / s.total) * 100) : 0;
-                  const title = `${formatFull(day)}${
-                    s ? ` — ${fa(s.done)} از ${fa(s.total)} (${fa(pct)}٪)` : " — بدون تسک"
-                  }`;
-                  return (
-                    <button
-                      key={day}
-                      type="button"
-                      title={title}
-                      aria-label={title}
-                      onClick={() => onSelect(day)}
-                      className={`h-[14px] w-[14px] rounded-[2px] transition hover:scale-125 focus:outline-none hover:ring-1 hover:ring-fg-muted ${
-                        selected === day || day === today
-                          ? "ring-2 ring-accent ring-offset-1 ring-offset-surface"
-                          : ""
-                      } ${future ? "opacity-50" : ""}`}
-                      style={{ backgroundColor: colorFor(s, mode, fixedMax), boxShadow: "var(--heat-shadow)" }}
-                    />
-                  );
-                })}
+          <div className="mt-1 flex gap-(--heat-gap) pl-[18px] text-[10px] text-fg-muted" aria-hidden="true">
+            {yearLabels.map((label, i) => (
+              <div key={i} className="relative h-[14px] w-(--heat-cell)">
+                <span className="absolute left-0 whitespace-nowrap">{label}</span>
               </div>
             ))}
           </div>
         </div>
       </div>
-      <div className="mt-1 flex text-[10px] text-fg-muted" aria-hidden="true">
-        <div className="w-[18px] shrink-0" />
-        <div className="flex gap-[3px]">
-          {yearLabels.map((l, i) => (
-            <div key={i} className="relative h-[14px] w-[14px]">
-              <span className="absolute left-0 whitespace-nowrap">{l}</span>
-            </div>
-          ))}
-        </div>
-      </div>
-      <div className="mt-3 flex items-center justify-end gap-1 text-[11px] text-fg-muted" dir="rtl">
+      <div className="mt-2 flex items-center gap-1 text-[11px] text-fg-muted" dir="rtl">
         <span>کم</span>
-        { [0, 1, 2, 3, 4].map((c) => (
-          <span key={c} className="h-[14px] w-[14px] rounded-[2px]" style={{ backgroundColor: `var(--heat-${c})`, boxShadow: "var(--heat-shadow)" }} />
+        {[0, 1, 2, 3, 4].map((c) => (
+          <span key={c} className="size-[14px] rounded-[2px]" style={{ backgroundColor: `var(--heat-${c})`, boxShadow: "var(--heat-shadow)" }} />
         ))}
         <span>زیاد</span>
       </div>
-    </div>
+    </>
   );
 }

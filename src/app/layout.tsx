@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { Vazirmatn } from "next/font/google";
 import "./globals.css";
@@ -6,6 +6,18 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "مدیریت تسک‌های روزانه",
   description: "تسک‌های روزانه با نمای فعالیت مشابه گیت‌هاب",
+  icons: {
+    icon: { url: "/pwa-assets/favicon.png", type: "image/png", sizes: "192x192" },
+    apple: { url: "/pwa-assets/apple-touch-icon.png", type: "image/png", sizes: "180x180" },
+  },
+  appleWebApp: { capable: true, title: "تسک‌مپ", statusBarStyle: "default" },
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: "#0d1117",
 };
 
 // Vazirmatn via next/font: real 400/500/600/700 files with the arabic subset.
