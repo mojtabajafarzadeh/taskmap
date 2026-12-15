@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { addDays, fa, formatFull, formatMonth, persianMonthId, persianYearId, weekdayIndex } from "@/lib/dates";
 
 export type Stats = Record<string, { total: number; done: number }>;
@@ -62,6 +62,30 @@ export default function Heatmap({
     );
   }, [today]);
 
+  const [activeDate, setActiveDate] = useState(selected);
+  const cellRefs = useRef(new Map<string, HTMLButtonElement>());
+
+  useEffect(() => {
+    setActiveDate(selected);
+  }, [selected]);
+
+  const firstDay = weeks[0][0];
+  const lastDay = weeks[WEEKS - 1][6];
+  const tabbableDay = activeDate >= firstDay && activeDate <= lastDay ? activeDate : today;
+
+  function handleKeyDown(e: React.KeyboardEvent<HTMLButtonElement>, day: string) {
+    if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) return;
+    e.preventDefault();
+    let target: string | null = null;
+    if (e.key === "ArrowLeft") target = addDays(day, -7);
+    else if (e.key === "ArrowRight") target = addDays(day, 7);
+    else if (e.key === "ArrowUp" && weekdayIndex(day) > 0) target = addDays(day, -1);
+    else if (e.key === "ArrowDown" && weekdayIndex(day) < 6) target = addDays(day, 1);
+    if (!target || target < firstDay || target > lastDay) return;
+    setActiveDate(target);
+    cellRefs.current.get(target)?.focus();
+  }
+
   const monthLabels = weeks.map((week, i) => {
     const id = persianMonthId(week[0]);
     const prev = i > 0 ? persianMonthId(weeks[i - 1][0]) : null;
@@ -82,8 +106,17 @@ export default function Heatmap({
 
   return (
     <>
+      <p id="heatmap-keyboard-help" className="sr-only">
+        برای جابه‌جایی بین روزها از کلیدهای جهت استفاده کن و برای انتخاب روز، Enter یا Space را بزن.
+      </p>
       <p className="mb-2 text-xs leading-5 text-fg-muted lg:hidden">برای دیدن روزهای قبل، تقویم را به‌صورت افقی بکش.</p>
-      <div className="activity-scroll max-w-full overflow-x-auto overscroll-x-contain" dir="rtl" role="region" aria-label="تقویم فعالیت، قابل پیمایش افقی">
+      <div
+        className="activity-scroll max-w-full overflow-x-auto overscroll-x-contain"
+        dir="rtl"
+        role="region"
+        aria-label="تقویم فعالیت، قابل پیمایش افقی"
+        aria-describedby="heatmap-keyboard-help"
+      >
         <div className="w-max py-1 pr-1" dir="ltr">
           <div className="flex">
             <div className="flex w-[18px] shrink-0 flex-col gap-(--heat-gap) pt-[18px] text-[10px] text-fg-muted" aria-hidden="true">
@@ -113,12 +146,19 @@ export default function Heatmap({
                         <button
                           key={day}
                           type="button"
+                          ref={(el) => {
+                            if (el) cellRefs.current.set(day, el);
+                            else cellRefs.current.delete(day);
+                          }}
+                          tabIndex={day === tabbableDay ? 0 : -1}
                           title={title}
                           aria-label={title}
                           aria-pressed={selected === day}
                           aria-current={day === today ? "date" : undefined}
+                          onFocus={() => setActiveDate(day)}
+                          onKeyDown={(e) => handleKeyDown(e, day)}
                           onClick={() => onSelect(day)}
-                          className={`relative size-(--heat-cell) rounded-[3px] border focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent ${
+                          className={`heat-cell relative size-(--heat-cell) rounded-[3px] border ${
                             selected === day ? "border-accent ring-1 ring-accent" : day === today ? "border-accent" : "border-transparent"
                           } ${future && day !== selected ? "opacity-50" : ""}`}
                           style={{ backgroundColor: colorFor(s, mode, fixedMax), boxShadow: selected === day ? undefined : "var(--heat-shadow)" }}

@@ -281,13 +281,9 @@ export default function TaskManager() {
   const askDate = askTypeDate;
   const askDailyStart = askDate ? dailyStartDate(askDate, today) : today;
   const tasksSummary =
-    view?.status === "error"
-      ? "دریافت تسک‌های این روز ناموفق بود"
-      : loadedTasks === null
-        ? "در حال بارگذاری..."
-        : loadedTasks.length
-          ? `${fa(doneCount)} از ${fa(loadedTasks.length)} تسک انجام شده (${fa(pct)}٪)`
-          : "تسکی برای این روز نیست";
+    loadedTasks && loadedTasks.length
+      ? `${fa(doneCount)} از ${fa(loadedTasks.length)} تسک انجام شده (${fa(pct)}٪)`
+      : "";
   const parsedFixedMax = Number(fixedMax);
   const fixedMaxValue = Number.isInteger(parsedFixedMax) && parsedFixedMax > 0 ? parsedFixedMax : 1;
 
@@ -309,8 +305,8 @@ export default function TaskManager() {
         </div>
       </header>
 
-      <section id="daily-tasks" className="scroll-mt-4 rounded-md border border-border bg-surface p-3 sm:p-5">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+      <section id="daily-tasks" className="scroll-mt-4 rounded-md border border-border bg-surface p-3 sm:p-4">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
           <div className="min-w-0">
             <h2 className="flex flex-wrap items-center gap-2 text-base font-semibold text-fg sm:text-lg [font-kerning:normal] [font-feature-settings:'calt'_1,'liga'_1]">
               <span dir="rtl" className="[unicode-bidi:isolate]">{formatFull(selected).trim()}</span>
@@ -318,7 +314,7 @@ export default function TaskManager() {
                 <span dir="rtl" className="inline-flex items-center whitespace-nowrap rounded-full border border-accent-border bg-accent-muted px-2 py-0.5 text-xs font-semibold text-accent-fg [unicode-bidi:isolate]">امروز</span>
               )}
             </h2>
-            <p className="mt-1 text-sm text-fg-muted">{tasksSummary}</p>
+            {tasksSummary && <p className="mt-1 text-sm text-fg-muted">{tasksSummary}</p>}
           </div>
           {!isToday && (
             <button
@@ -331,16 +327,16 @@ export default function TaskManager() {
         </div>
 
         {loadedTasks && loadedTasks.length > 0 && (
-          <div className="mb-5 h-2 overflow-hidden rounded-full bg-inset-track">
+          <div className="mb-3 h-2 overflow-hidden rounded-full bg-inset-track">
             <div className="h-full rounded-full bg-btn-primary transition-all" style={{ width: `${pct}%` }} />
           </div>
         )}
 
         {actionError && (
-          <p role="alert" className="mb-4 text-sm text-danger-fg">{actionError}</p>
+          <p role="alert" className="mb-3 text-sm text-danger-fg">{actionError}</p>
         )}
 
-        <form onSubmit={addTask} className="mb-4 space-y-3 rounded-md border border-border bg-surface p-2.5 sm:mb-5 sm:p-4">
+        <form onSubmit={addTask} className="mb-2 space-y-2 sm:mb-3">
           <div className="flex gap-2">
             <input
               value={title}
@@ -371,7 +367,7 @@ export default function TaskManager() {
 
         {view?.status === "loaded" ? (
           view.tasks.length === 0 ? (
-            <p className="py-6 text-center text-sm text-fg-muted">هنوز تسکی اضافه نشده است.</p>
+            <p className="py-2.5 text-center text-sm text-fg-muted">تسکی برای این روز نیست.</p>
           ) : (
             <ul className="divide-y divide-border-muted">
               {view.tasks.map((task) => {
@@ -414,7 +410,7 @@ export default function TaskManager() {
             </ul>
           )
         ) : view?.status === "error" ? (
-          <div className="py-6 text-center">
+          <div className="py-3 text-center">
             <p className="text-sm text-danger-fg">{view.message}</p>
             <button
               onClick={() => loadTasks(selected)}
@@ -424,12 +420,12 @@ export default function TaskManager() {
             </button>
           </div>
         ) : (
-          <p className="py-6 text-center text-sm text-fg-muted">در حال بارگذاری...</p>
+          <p className="py-3 text-center text-sm text-fg-muted">در حال بارگذاری...</p>
         )}
       </section>
 
-      <section className="min-w-0 rounded-md border border-border bg-surface p-3 sm:p-5">
-        <div className="mb-3 flex flex-col gap-2 sm:mb-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3">
+      <section className="min-w-0 rounded-md border border-border bg-surface p-3 sm:p-4">
+        <div className="mb-2 flex flex-col gap-2 sm:mb-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3">
           <h2 className="text-sm font-semibold text-fg">نمای کلی فعالیت‌ها</h2>
           <div className="flex flex-wrap items-center gap-2">
             <div

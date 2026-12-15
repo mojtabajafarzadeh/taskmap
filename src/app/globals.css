@@ -210,9 +210,15 @@ input::placeholder {
   --heat-gap: 4px;
 }
 
-@media (min-width: 64rem) and (pointer: fine) {
+@media (min-width: 64rem) {
   .activity-scroll {
     --heat-cell: 14px;
     --heat-gap: 3px;
   }
+}
+
+.heat-cell:focus {
+  z-index: 10;
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
