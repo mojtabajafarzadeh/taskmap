@@ -173,7 +173,7 @@ export default function TaskManager() {
             <button
               type="submit"
               disabled={!title.trim()}
-              className="rounded-md border border-btn-primary-border bg-btn-primary px-4 py-2 text-sm font-semibold text-btn-primary-fg hover:bg-btn-primary-hover disabled:opacity-50 disabled:hover:bg-btn-primary"
+              className="rounded-md border border-btn-primary-border bg-btn-primary px-4 py-2 text-sm font-semibold text-btn-primary-fg hover:bg-btn-primary-hover disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-btn-primary"
             >
               افزودن
             </button>

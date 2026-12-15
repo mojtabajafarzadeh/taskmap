@@ -102,7 +102,7 @@ export default function Heatmap({
       <div className="mt-3 flex items-center justify-end gap-1 text-[11px] text-fg-muted" dir="rtl">
         <span>کم</span>
         { [0, 1, 2, 3, 4].map((c) => (
-          <span key={c} className="h-[12px] w-[12px] rounded-[2px]" style={{ backgroundColor: `var(--heat-${c})`, boxShadow: "var(--heat-shadow)" }} />
+          <span key={c} className="h-[14px] w-[14px] rounded-[2px]" style={{ backgroundColor: `var(--heat-${c})`, boxShadow: "var(--heat-shadow)" }} />
         ))}
         <span>زیاد</span>
       </div>
