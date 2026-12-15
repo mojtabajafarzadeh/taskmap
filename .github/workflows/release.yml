@@ -19,7 +19,7 @@ jobs:
           - os: windows-latest
             platform: win32
             arch: x64
-            node_bin: node
+            node_bin: node.exe
             artifact: taskmap-windows-x64.zip
           - os: ubuntu-latest
             platform: linux
