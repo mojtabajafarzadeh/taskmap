@@ -138,7 +138,7 @@ export default function TaskManager() {
             <h2 className="text-lg font-semibold text-fg">
               {formatFull(selected)}
               {isToday && (
-                <span className="mr-2 rounded-full bg-accent-muted px-2 py-0.5 text-xs text-accent-fg">امروز</span>
+                <span className="mr-2 rounded-full border border-accent-border bg-accent-muted px-2 py-0.5 text-xs font-semibold text-accent-fg">امروز</span>
               )}
             </h2>
             <p className="mt-1 text-sm text-fg-muted">
@@ -155,11 +155,13 @@ export default function TaskManager() {
           )}
         </div>
 
-        <div className="mb-5 h-2 overflow-hidden rounded-full bg-canvas-inset">
-          <div className="h-full rounded-full bg-btn-primary transition-all" style={{ width: `${pct}%` }} />
-        </div>
+        {tasks.length > 0 && (
+          <div className="mb-5 h-2 overflow-hidden rounded-full bg-inset-track">
+            <div className="h-full rounded-full bg-btn-primary transition-all" style={{ width: `${pct}%` }} />
+          </div>
+        )}
 
-        <form onSubmit={addTask} className="mb-5 space-y-3 rounded-md border border-border-muted bg-canvas-inset p-4">
+        <form onSubmit={addTask} className="mb-5 space-y-3 rounded-md border border-border bg-surface p-4">
           <div className="flex gap-2">
             <input
               value={title}
@@ -197,7 +199,7 @@ export default function TaskManager() {
                   {task.title}
                 </span>
                 {task.type === "daily" && (
-                  <span className="rounded-full bg-accent-muted px-2 py-0.5 text-xs text-accent-fg">🔁 روزانه</span>
+                  <span className="rounded-full border border-accent-border bg-accent-muted px-2 py-0.5 text-xs text-accent-fg">🔁 روزانه</span>
                 )}
                 <button
                   onClick={() => setToDelete(task)}

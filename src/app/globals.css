@@ -12,6 +12,7 @@
 @theme inline {
   --color-canvas: var(--bg-canvas);
   --color-canvas-inset: var(--bg-inset);
+  --color-inset-track: var(--bg-inset-track);
   --color-surface: var(--bg-surface);
   --color-surface-muted: var(--bg-input);
   --color-input: var(--bg-input);
@@ -23,6 +24,7 @@
   --color-accent: var(--accent);
   --color-accent-emphasis: var(--accent);
   --color-accent-muted: var(--accent-muted);
+  --color-accent-border: var(--accent-border);
   --color-accent-fg: var(--accent);
   --color-success: var(--btn-primary-bg);
   --color-success-emphasis: var(--btn-primary-bg);
@@ -49,6 +51,7 @@
   --bg-surface: #f6f8fa;
   --bg-input: #ffffff;
   --bg-inset: #f6f8fa;
+  --bg-inset-track: #eaeef2;
 
   /* borders */
   --border-default: #d0d7de;
@@ -60,7 +63,8 @@
 
   /* accent */
   --accent: #0969da;
-  --accent-muted: #ddf4ff;
+  --accent-muted: color-mix(in srgb, #0969da 15%, transparent);
+  --accent-border: color-mix(in srgb, #0969da 40%, transparent);
 
   /* buttons */
   --btn-primary-bg: #1f883d;
@@ -96,6 +100,7 @@
   --bg-surface: #161b22;
   --bg-input: #0d1117;
   --bg-inset: #010409;
+  --bg-inset-track: #21262d;
 
   /* borders */
   --border-default: #30363d;
@@ -107,7 +112,8 @@
 
   /* accent */
   --accent: #2f81f7;
-  --accent-muted: rgba(47, 129, 247, 0.15);
+  --accent-muted: color-mix(in srgb, #2f81f7 15%, transparent);
+  --accent-border: color-mix(in srgb, #2f81f7 40%, transparent);
 
   /* buttons */
   --btn-primary-bg: #238636;
@@ -127,8 +133,8 @@
   --cell-outline: rgba(240, 246, 252, 0.05);
   --heat-shadow: 0 0 0 1px rgba(240, 246, 252, 0.05) inset;
 
-  /* contribution heatmap — 5 levels (GitHub dark) */
-  --heat-0: #161b22;
+  /* contribution heatmap — 5 levels (GitHub dark); empty = canvas bg so cells read on the surface card */
+  --heat-0: #0d1117;
   --heat-1: #0e4429;
   --heat-2: #006d32;
   --heat-3: #26a641;
