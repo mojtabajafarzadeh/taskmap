@@ -1,71 +1,90 @@
-import { db } from "@/db";
-import { taskCompletions, taskExclusions, tasks } from "@/db/schema";
-import { isValidDate } from "@/lib/tasks";
-import { and, eq, gte } from "drizzle-orm";
+import { isValidDate } from "@/lib/dates";
+import { requireUser } from "@/lib/session";
+import {
+  deleteTask,
+  InvalidInputError,
+  setCompletion,
+  TaskNotFoundError,
+  TaskNotOnDateError,
+} from "@/lib/tasks";
+import { scheduleDashboardRefresh } from "@/lib/telegram/notify";
 
 export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
 
 type Ctx = { params: Promise<{ id: string }> };
 
-async function loadTask(ctx: Ctx) {
-  const id = Number((await ctx.params).id);
-  if (!Number.isInteger(id)) return null;
-  const [task] = await db.select().from(tasks).where(eq(tasks.id, id));
-  return task ?? null;
+function parseTaskId(raw: string) {
+  if (!/^\d{1,12}$/.test(raw)) return null;
+  const id = Number(raw);
+  return Number.isSafeInteger(id) && id > 0 ? id : null;
+}
+
+function taskErrorResponse(error: unknown) {
+  if (error instanceof TaskNotFoundError) {
+    return Response.json({ error: "تسک پیدا نشد" }, { status: 404 });
+  }
+  if (error instanceof TaskNotOnDateError) {
+    return Response.json({ error: "این تسک در این روز وجود ندارد" }, { status: 404 });
+  }
+  if (error instanceof InvalidInputError) {
+    return Response.json({ error: error.message }, { status: 400 });
+  }
+  return null;
 }
 
 // تغییر وضعیت انجام‌شده برای یک روز
 export async function PATCH(req: Request, ctx: Ctx) {
-  const task = await loadTask(ctx);
-  if (!task) return Response.json({ error: "تسک پیدا نشد" }, { status: 404 });
+  const user = await requireUser(req);
+  if (!user) {
+    return Response.json({ error: "احراز هویت تلگرام نامعتبر است" }, { status: 401 });
+  }
+  const id = parseTaskId((await ctx.params).id);
+  if (!id) return Response.json({ error: "تسک پیدا نشد" }, { status: 404 });
+
   const body = await req.json().catch(() => null);
   if (!isValidDate(body?.date) || typeof body?.done !== "boolean") {
     return Response.json({ error: "درخواست نامعتبر است" }, { status: 400 });
   }
-  if (body.done) {
-    await db
-      .insert(taskCompletions)
-      .values({ taskId: task.id, date: body.date })
-      .onConflictDoNothing();
-  } else {
-    await db
-      .delete(taskCompletions)
-      .where(and(eq(taskCompletions.taskId, task.id), eq(taskCompletions.date, body.date)));
+
+  try {
+    await setCompletion(user.id, id, body.date, body.done);
+  } catch (error) {
+    const response = taskErrorResponse(error);
+    if (response) return response;
+    throw error;
   }
+  void scheduleDashboardRefresh(user.id).catch((error) =>
+    console.error("[telegram] refresh failed:", error instanceof Error ? error.message : error),
+  );
   return Response.json({ ok: true });
 }
 
 // حذف: scope=today فقط همان روز | scope=all از آن روز به بعد (برای تسک‌های روزانه)
 export async function DELETE(req: Request, ctx: Ctx) {
-  const task = await loadTask(ctx);
-  if (!task) return Response.json({ error: "تسک پیدا نشد" }, { status: 404 });
+  const user = await requireUser(req);
+  if (!user) {
+    return Response.json({ error: "احراز هویت تلگرام نامعتبر است" }, { status: 401 });
+  }
+  const id = parseTaskId((await ctx.params).id);
+  if (!id) return Response.json({ error: "تسک پیدا نشد" }, { status: 404 });
+
   const sp = new URL(req.url).searchParams;
   const date = sp.get("date");
   const scope = sp.get("scope") === "all" ? "all" : "today";
-  if (!isValidDate(date)) return Response.json({ error: "تاریخ نامعتبر است" }, { status: 400 });
-
-  if (task.type === "once") {
-    await db.delete(tasks).where(eq(tasks.id, task.id));
-    return Response.json({ ok: true });
+  if (!isValidDate(date)) {
+    return Response.json({ error: "تاریخ نامعتبر است" }, { status: 400 });
   }
 
-  if (scope === "today") {
-    await db.insert(taskExclusions).values({ taskId: task.id, date }).onConflictDoNothing();
-    await db
-      .delete(taskCompletions)
-      .where(and(eq(taskCompletions.taskId, task.id), eq(taskCompletions.date, date)));
-    return Response.json({ ok: true });
+  try {
+    await deleteTask(user.id, id, date, scope);
+  } catch (error) {
+    const response = taskErrorResponse(error);
+    if (response) return response;
+    throw error;
   }
-
-  // all: از این روز به بعد دیگر ساخته نشود
-  if (date <= task.startDate) {
-    await db.delete(tasks).where(eq(tasks.id, task.id));
-  } else {
-    await db.update(tasks).set({ endDate: date }).where(eq(tasks.id, task.id));
-    // تاریخچه گذشته حفظ می‌شود؛ فقط تکمیل‌های این روز و بعد پاک می‌شوند
-    await db
-      .delete(taskCompletions)
-      .where(and(eq(taskCompletions.taskId, task.id), gte(taskCompletions.date, date)));
-  }
+  void scheduleDashboardRefresh(user.id).catch((error) =>
+    console.error("[telegram] refresh failed:", error instanceof Error ? error.message : error),
+  );
   return Response.json({ ok: true });
 }

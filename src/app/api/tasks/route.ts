@@ -1,17 +1,28 @@
-import { db } from "@/db";
-import { tasks } from "@/db/schema";
-import { dailyStartDate, todayKey } from "@/lib/dates";
-import { getTasksForDate, isValidDate } from "@/lib/tasks";
+import { isValidDate } from "@/lib/dates";
+import { requireUser } from "@/lib/session";
+import { createTask, getTasksForDate, InvalidInputError } from "@/lib/tasks";
+import { scheduleDashboardRefresh } from "@/lib/telegram/notify";
 
 export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
 
 export async function GET(req: Request) {
+  const user = await requireUser(req);
+  if (!user) {
+    return Response.json({ error: "احراز هویت تلگرام نامعتبر است" }, { status: 401 });
+  }
   const date = new URL(req.url).searchParams.get("date");
-  if (!isValidDate(date)) return Response.json({ error: "تاریخ نامعتبر است" }, { status: 400 });
-  return Response.json({ tasks: await getTasksForDate(date) });
+  if (!isValidDate(date)) {
+    return Response.json({ error: "تاریخ نامعتبر است" }, { status: 400 });
+  }
+  return Response.json({ tasks: await getTasksForDate(user.id, date) });
 }
 
 export async function POST(req: Request) {
+  const user = await requireUser(req);
+  if (!user) {
+    return Response.json({ error: "احراز هویت تلگرام نامعتبر است" }, { status: 401 });
+  }
   const body = await req.json().catch(() => null);
   const title = typeof body?.title === "string" ? body.title.trim() : "";
   const type = body?.type === "daily" ? "daily" : "once";
@@ -21,13 +32,17 @@ export async function POST(req: Request) {
   if (!isValidDate(body?.date)) {
     return Response.json({ error: "تاریخ نامعتبر است" }, { status: 400 });
   }
-  const date = body.date;
-  // «امروز» تاریخ محلی دستگاه است، نه UTC؛ تسک روزانه از امروز (برای روز
-  // گذشته/امروز) یا از روز انتخاب‌شدهٔ آینده شروع می‌شود و هرگز به گذشته برنمی‌گردد.
-  const startDate = type === "daily" ? dailyStartDate(date, todayKey()) : date;
-  const [row] = await db
-    .insert(tasks)
-    .values({ title, type, startDate })
-    .returning();
-  return Response.json({ task: row }, { status: 201 });
+  try {
+    // «امروز» با منطقهٔ زمانی ذخیره‌شدهٔ کاربر حساب می‌شود، نه UTC سرور.
+    const task = await createTask(user.id, title, type, body.date, user.timezone);
+    void scheduleDashboardRefresh(user.id).catch((error) =>
+      console.error("[telegram] refresh failed:", error instanceof Error ? error.message : error),
+    );
+    return Response.json({ task }, { status: 201 });
+  } catch (error) {
+    if (error instanceof InvalidInputError) {
+      return Response.json({ error: error.message }, { status: 400 });
+    }
+    throw error;
+  }
 }

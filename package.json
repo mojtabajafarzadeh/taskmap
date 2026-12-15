@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "telegram:setup": "node scripts/telegram-setup.mjs"
   },
   "dependencies": {
     "better-sqlite3": "^13.2.0",

@@ -3,8 +3,28 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import ThemeToggle from "./ThemeToggle";
 import PwaInstall from "./PwaInstall";
-import Heatmap, { rangeFor, type IntensityMode, type Stats } from "./Heatmap";
-import { addDays, dailyStartDate, fa, formatFull, todayKey } from "@/lib/dates";
+import Heatmap, { type IntensityMode } from "./Heatmap";
+import {
+  dailyStartDate,
+  fa,
+  formatFull,
+  isValidDate,
+  isValidTimeZone,
+  rangeFor,
+  todayKey,
+  todayKeyIn,
+} from "@/lib/dates";
+import { summarizeStats, type Stats } from "@/lib/stats";
+import { apiFetch } from "@/lib/api-client";
+import {
+  getDeviceTimeZone,
+  getStartParams,
+  getTelegramWebApp,
+  hapticImpact,
+  hapticNotification,
+  initTelegramWebApp,
+  isTelegramMiniApp,
+} from "@/lib/telegram-client";
 
 type Task = { id: number; title: string; type: "daily" | "once"; done: boolean };
 type DayLoad =
@@ -18,7 +38,9 @@ async function responseError(res: Response, fallback: string) {
   return typeof data?.error === "string" ? data.error : fallback;
 }
 
-export default function TaskManager() {
+type Props = { telegramMode?: boolean; botUsername?: string | null };
+
+export default function TaskManager({ telegramMode = false, botUsername = null }: Props) {
   const [today, setToday] = useState<string | null>(null);
   const [selected, setSelected] = useState<string>("");
   const [stats, setStats] = useState<Stats>({});
@@ -33,11 +55,21 @@ export default function TaskManager() {
   const [error, setError] = useState("");
   const [actionError, setActionError] = useState("");
   const [pendingIds, setPendingIds] = useState<Set<number>>(new Set());
+  const [telegramChecked, setTelegramChecked] = useState(!telegramMode);
+  const [inTelegram, setInTelegram] = useState(false);
+  const [sessionExpired, setSessionExpired] = useState(false);
+  const [bootstrapped, setBootstrapped] = useState(false);
 
   const taskLoadSeq = useRef<Record<string, number>>({});
   const statsSeq = useRef(0);
   const pendingIdsRef = useRef<Set<number>>(new Set());
   const prevTodayRef = useRef<string | null>(null);
+  const timezoneRef = useRef<string | null>(null);
+  const startAppliedRef = useRef(false);
+  const titleInputRef = useRef<HTMLInputElement>(null);
+
+  const parsedFixedMax = Number(fixedMax);
+  const fixedMaxValue = Number.isInteger(parsedFixedMax) && parsedFixedMax > 0 ? parsedFixedMax : 1;
 
   useEffect(() => {
     const syncToday = () => {
@@ -75,11 +107,151 @@ export default function TaskManager() {
     setSelected((cur) => (cur === "" || (prev !== null && cur === prev) ? today : cur));
   }, [today]);
 
+  // تشخیص داخل بودن در مینی‌اپ تلگرام (initData غیرخالی) برای حالت عمومی.
+  useEffect(() => {
+    if (!telegramMode) {
+      setTelegramChecked(true);
+      return;
+    }
+    setInTelegram(isTelegramMiniApp());
+    setTelegramChecked(true);
+  }, [telegramMode]);
+
+  // SDK تلگرام: ready/expand، هماهنگی تم و رنگ‌های هدر/پس‌زمینه.
+  useEffect(() => {
+    if (!telegramMode) return;
+    const app = getTelegramWebApp();
+    if (!app || !app.initData) return;
+    return initTelegramWebApp(app);
+  }, [telegramMode]);
+
+  // کاربر/تنظیمات/منطقهٔ زمانی از سرور؛ در حالت تلگرام initData در هدر فرستاده می‌شود.
+  useEffect(() => {
+    if (telegramMode && (!telegramChecked || !inTelegram)) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = await apiFetch("/api/me");
+        if (res.status === 401) {
+          if (!cancelled) setSessionExpired(true);
+          return;
+        }
+        if (!res.ok) return;
+        const data = await res.json().catch(() => null);
+        if (cancelled) return;
+
+        const settings = data?.user?.settings;
+        if (settings && typeof settings === "object") {
+          if (settings.intensityMode === "per-day" || settings.intensityMode === "fixed") {
+            setIntensityMode(settings.intensityMode);
+          }
+          const max = Number(settings.fixedMax);
+          if (Number.isInteger(max) && max >= 1) setFixedMax(String(max));
+        }
+
+        const userTz =
+          typeof data?.user?.timezone === "string" && isValidTimeZone(data.user.timezone)
+            ? data.user.timezone
+            : null;
+        if (userTz) timezoneRef.current = userTz;
+        const serverToday =
+          typeof data?.today === "string" && isValidDate(data.today) ? data.today : null;
+        if (serverToday) setToday(serverToday);
+
+        // منطقهٔ زمانی دستگاه به سرور ثبت می‌شود تا «امروز» برای همین کاربر درست باشد.
+        const deviceTz = getDeviceTimeZone();
+        if (deviceTz && isValidTimeZone(deviceTz) && deviceTz !== userTz) {
+          const patch = await apiFetch("/api/me", {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ timezone: deviceTz }),
+          });
+          if (patch.status === 401) {
+            if (!cancelled) setSessionExpired(true);
+            return;
+          }
+          if (patch.ok) {
+            const patched = await patch.json().catch(() => null);
+            if (cancelled) return;
+            const tz =
+              typeof patched?.user?.timezone === "string" &&
+              isValidTimeZone(patched.user.timezone)
+                ? patched.user.timezone
+                : deviceTz;
+            timezoneRef.current = tz;
+            const patchedToday =
+              typeof patched?.today === "string" && isValidDate(patched.today)
+                ? patched.today
+                : serverToday;
+            if (patchedToday) setToday(patchedToday);
+          }
+        }
+      } catch {
+        // اگر /api/me در دسترس نبود، بارگذاری تسک‌ها/آمار خطای خودش را نشان می‌دهد.
+      } finally {
+        if (!cancelled) setBootstrapped(true);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [telegramMode, telegramChecked, inTelegram]);
+
+  // پارامترهای شروع دکمهٔ web_app: تاریخ/افزودن/تنظیمات.
+  useEffect(() => {
+    if (!telegramChecked || !bootstrapped || !today) return;
+    if (startAppliedRef.current) return;
+    startAppliedRef.current = true;
+    const params = getStartParams();
+    if (params.date && isValidDate(params.date) && params.date !== selected) {
+      const date = params.date;
+      setSelected(date);
+      setDayLoads((prev) => ({ ...prev, [date]: { status: "loading" } }));
+    }
+    if (params.action === "add") {
+      window.setTimeout(() => {
+        titleInputRef.current?.focus();
+        titleInputRef.current?.scrollIntoView({ block: "center" });
+      }, 120);
+    } else if (params.action === "settings") {
+      window.setTimeout(() => {
+        document.getElementById("activity-section")?.scrollIntoView({ block: "start" });
+      }, 120);
+    }
+  }, [telegramChecked, bootstrapped, today, selected]);
+
+  // دکمهٔ Back تلگرام برای بستن مودال‌ها.
+  useEffect(() => {
+    const back = getTelegramWebApp()?.BackButton;
+    if (!back) return;
+    const visible = Boolean(askTypeDate || toDelete);
+    if (!visible) {
+      back.hide();
+      return;
+    }
+    const onBack = () => {
+      if (toDelete) {
+        if (!deleting) setToDelete(null);
+        return;
+      }
+      if (askTypeDate) setAskTypeDate(null);
+    };
+    back.onClick(onBack);
+    back.show();
+    return () => {
+      back.offClick(onBack);
+    };
+  }, [askTypeDate, toDelete, deleting]);
+
   const loadStats = useCallback(async (t: string) => {
     const seq = ++statsSeq.current;
     const { start, end } = rangeFor(t);
     try {
-      const res = await fetch(`/api/stats?from=${start}&to=${end}`);
+      const res = await apiFetch(`/api/stats?from=${start}&to=${end}`);
+      if (res.status === 401) {
+        setSessionExpired(true);
+        return;
+      }
       if (!res.ok) throw new Error(await responseError(res, "خطا در دریافت آمار"));
       const data = await res.json();
       if (seq !== statsSeq.current) return;
@@ -95,7 +267,11 @@ export default function TaskManager() {
     taskLoadSeq.current[date] = seq;
     if (!quiet) setDayLoads((prev) => ({ ...prev, [date]: { status: "loading" } }));
     try {
-      const res = await fetch(`/api/tasks?date=${encodeURIComponent(date)}`);
+      const res = await apiFetch(`/api/tasks?date=${encodeURIComponent(date)}`);
+      if (res.status === 401) {
+        setSessionExpired(true);
+        throw new Error("نشست تلگرام منقضی شده است");
+      }
       if (!res.ok) throw new Error(await responseError(res, "خطا در دریافت تسک‌ها"));
       const data = await res.json();
       if (!Array.isArray(data?.tasks)) throw new Error("پاسخ سرور نامعتبر است");
@@ -117,12 +293,14 @@ export default function TaskManager() {
   }, []);
 
   useEffect(() => {
+    if (telegramMode && !inTelegram) return;
     if (today) loadStats(today);
-  }, [today, loadStats]);
+  }, [today, loadStats, telegramMode, inTelegram]);
 
   useEffect(() => {
+    if (telegramMode && !inTelegram) return;
     if (selected) loadTasks(selected);
-  }, [selected, loadTasks]);
+  }, [selected, loadTasks, telegramMode, inTelegram]);
 
   const selectDate = useCallback(
     (date: string) => {
@@ -143,7 +321,9 @@ export default function TaskManager() {
 
   const refreshDay = useCallback(
     async (date: string) => {
-      await Promise.all([loadTasks(date, true), loadStats(todayKey())]);
+      const tz = timezoneRef.current;
+      const currentToday = tz && isValidTimeZone(tz) ? todayKeyIn(tz) : todayKey();
+      await Promise.all([loadTasks(date, true), loadStats(currentToday)]);
     },
     [loadTasks, loadStats],
   );
@@ -173,6 +353,33 @@ export default function TaskManager() {
     setPendingIds(new Set(pendingIdsRef.current));
   }, []);
 
+  const saveSettings = useCallback(
+    async (next: { intensityMode: IntensityMode; fixedMax: number }) => {
+      setActionError("");
+      try {
+        const res = await apiFetch("/api/me", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ settings: next }),
+        });
+        if (res.status === 401) {
+          setSessionExpired(true);
+          return;
+        }
+        if (!res.ok) throw new Error(await responseError(res, "خطا در ذخیره تنظیمات"));
+      } catch (err) {
+        setActionError(err instanceof Error ? err.message : "خطا در ذخیره تنظیمات");
+      }
+    },
+    [],
+  );
+
+  function changeIntensityMode(mode: IntensityMode) {
+    if (mode === intensityMode) return;
+    setIntensityMode(mode);
+    void saveSettings({ intensityMode: mode, fixedMax: fixedMaxValue });
+  }
+
   function addTask(e: React.FormEvent) {
     e.preventDefault();
     if (!title.trim() || !selected) return;
@@ -187,16 +394,21 @@ export default function TaskManager() {
     if (!t || !date) return;
     setActionError("");
     try {
-      const res = await fetch("/api/tasks", {
+      const res = await apiFetch("/api/tasks", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ title: t, type, date }),
       });
+      if (res.status === 401) {
+        setSessionExpired(true);
+        return;
+      }
       if (!res.ok) {
         setError(await responseError(res, "خطا در ایجاد تسک"));
         return;
       }
       setTitle("");
+      hapticNotification("success");
       await refreshDay(date);
     } catch {
       setError("خطا در ایجاد تسک");
@@ -215,12 +427,17 @@ export default function TaskManager() {
     // پاسخ سرور و بارگذاری کامل آمار نمی‌مانیم.
     adjustStatsDone(date, next ? 1 : -1);
     try {
-      const res = await fetch(`/api/tasks/${task.id}`, {
+      const res = await apiFetch(`/api/tasks/${task.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ date, done: next }),
       });
+      if (res.status === 401) {
+        setSessionExpired(true);
+        throw new Error("نشست تلگرام منقضی شده است");
+      }
       if (!res.ok) throw new Error(await responseError(res, "خطا در ذخیره تغییر"));
+      hapticImpact("light");
       await refreshDay(date);
     } catch (err) {
       updateTasksForDate(date, (list) =>
@@ -237,12 +454,17 @@ export default function TaskManager() {
     setDeleteError("");
     setDeleting(true);
     try {
-      const res = await fetch(
+      const res = await apiFetch(
         `/api/tasks/${target.task.id}?date=${encodeURIComponent(target.date)}&scope=${scope}`,
         { method: "DELETE" },
       );
+      if (res.status === 401) {
+        setSessionExpired(true);
+        return;
+      }
       if (!res.ok) throw new Error(await responseError(res, "خطا در حذف تسک"));
       setToDelete(null);
+      hapticImpact("medium");
       updateTasksForDate(target.date, (list) => list.filter((x) => x.id !== target.task.id));
       await refreshDay(target.date);
     } catch (err) {
@@ -254,23 +476,12 @@ export default function TaskManager() {
 
   const summary = useMemo(() => {
     if (!today) return { streak: 0, perfect: 0, activeDays: 0 };
-    let streak = 0;
-    let day = today;
-    const isPerfect = (d: string) => stats[d] && stats[d].done === stats[d].total;
-    // اگر امروز هنوز کامل نشده، از دیروز شروع کن
-    if (!isPerfect(day)) day = addDays(day, -1);
-    while (isPerfect(day)) {
-      streak++;
-      day = addDays(day, -1);
-    }
-    const entries = Object.entries(stats).filter(([d]) => d <= today);
-    return {
-      streak,
-      perfect: entries.filter(([, s]) => s.done === s.total).length,
-      activeDays: entries.length,
-    };
+    return summarizeStats(stats, today);
   }, [stats, today]);
 
+  if (!telegramChecked) return null;
+  if (telegramMode && !inTelegram) return <TelegramGate botUsername={botUsername} />;
+  if (sessionExpired) return <TelegramGate botUsername={botUsername} expired />;
   if (!today || !selected) return null;
 
   const view = dayLoads[selected];
@@ -284,8 +495,6 @@ export default function TaskManager() {
     loadedTasks && loadedTasks.length
       ? `${fa(doneCount)} از ${fa(loadedTasks.length)} تسک انجام شده (${fa(pct)}٪)`
       : "";
-  const parsedFixedMax = Number(fixedMax);
-  const fixedMaxValue = Number.isInteger(parsedFixedMax) && parsedFixedMax > 0 ? parsedFixedMax : 1;
 
   return (
     <main className="app-shell mx-auto max-w-5xl space-y-4 sm:space-y-6" dir="rtl">
@@ -339,6 +548,7 @@ export default function TaskManager() {
         <form onSubmit={addTask} className="mb-2 space-y-2 sm:mb-3">
           <div className="flex gap-2">
             <input
+              ref={titleInputRef}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               maxLength={200}
@@ -424,7 +634,7 @@ export default function TaskManager() {
         )}
       </section>
 
-      <section className="min-w-0 rounded-md border border-border bg-surface p-3 sm:p-4">
+      <section id="activity-section" className="min-w-0 scroll-mt-4 rounded-md border border-border bg-surface p-3 sm:p-4">
         <div className="mb-2 flex flex-col gap-2 sm:mb-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3">
           <h2 className="text-sm font-semibold text-fg">نمای کلی فعالیت‌ها</h2>
           <div className="flex flex-wrap items-center gap-2">
@@ -436,7 +646,7 @@ export default function TaskManager() {
               <button
                 type="button"
                 aria-pressed={intensityMode === "per-day"}
-                onClick={() => setIntensityMode("per-day")}
+                onClick={() => changeIntensityMode("per-day")}
                 className={`min-h-10 rounded-full px-2 py-1 text-xs font-medium transition-colors sm:px-3 ${
                   intensityMode === "per-day"
                     ? "bg-btn-primary text-btn-primary-fg"
@@ -448,7 +658,7 @@ export default function TaskManager() {
               <button
                 type="button"
                 aria-pressed={intensityMode === "fixed"}
-                onClick={() => setIntensityMode("fixed")}
+                onClick={() => changeIntensityMode("fixed")}
                 className={`min-h-10 rounded-full px-2 py-1 text-xs font-medium transition-colors sm:px-3 ${
                   intensityMode === "fixed"
                     ? "bg-btn-primary text-btn-primary-fg"
@@ -469,7 +679,10 @@ export default function TaskManager() {
                   value={fixedMax}
                   onChange={(e) => setFixedMax(e.target.value)}
                   onBlur={() => {
-                    if (!Number.isInteger(Number(fixedMax)) || Number(fixedMax) < 1) setFixedMax("1");
+                    const parsed = Number(fixedMax);
+                    const next = Number.isInteger(parsed) && parsed >= 1 && parsed <= 1_000_000 ? parsed : 1;
+                    setFixedMax(String(next));
+                    void saveSettings({ intensityMode, fixedMax: next });
                   }}
                   aria-label="عدد حداکثر سبز کامل"
                   className="min-h-11 w-20 rounded-md border border-border bg-input px-2 py-1.5 text-base text-fg outline-none focus:border-accent focus:ring-[3px] focus:ring-accent/30 sm:text-sm"
@@ -592,5 +805,41 @@ function Stat({ label, value }: { label: string; value: string }) {
       <div className="text-lg font-semibold text-fg">{value}</div>
       <div className="text-[11px] leading-tight text-fg-muted sm:text-xs">{label}</div>
     </div>
+  );
+}
+
+function TelegramGate({
+  botUsername,
+  expired = false,
+}: {
+  botUsername?: string | null;
+  expired?: boolean;
+}) {
+  const username = botUsername?.replace(/^@/, "").trim();
+  const href = username ? `https://t.me/${encodeURIComponent(username)}` : null;
+  return (
+    <main className="app-shell mx-auto grid min-h-screen max-w-md place-items-center" dir="rtl">
+      <section className="w-full rounded-md border border-border bg-surface p-5 text-center">
+        <h1 className="text-lg font-bold text-fg">تسک‌مپ در تلگرام</h1>
+        <p className="mt-2 text-sm leading-6 text-fg-muted">
+          {expired
+            ? "نشست تلگرام منقضی شده است. این صفحه را ببند و دوباره از ربات باز کن."
+            : "این برنامه از داخل ربات تلگرام باز می‌شود."}
+        </p>
+        {!expired && (
+          <p className="mt-1 text-sm leading-6 text-fg-muted">
+            در چت با ربات، دکمهٔ «باز کردن تسک‌مپ» را بزن یا از منوی ربات استفاده کن.
+          </p>
+        )}
+        {href && (
+          <a
+            href={href}
+            className="mt-4 inline-flex min-h-11 items-center justify-center rounded-md border border-btn-primary-border bg-btn-primary px-4 text-sm font-semibold text-btn-primary-fg hover:bg-btn-primary-hover"
+          >
+            باز کردن ربات در تلگرام
+          </a>
+        )}
+      </section>
+    </main>
   );
 }
