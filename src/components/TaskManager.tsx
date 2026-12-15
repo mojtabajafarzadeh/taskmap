@@ -135,10 +135,10 @@ export default function TaskManager() {
       <section className="rounded-md border border-border bg-surface p-5">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-lg font-semibold text-fg">
-              {formatFull(selected)}
+            <h2 className="flex items-center gap-2 text-lg font-semibold text-fg [font-kerning:normal] [font-feature-settings:'calt'_1,'liga'_1]">
+              <span dir="rtl" className="[unicode-bidi:isolate]">{formatFull(selected).trim()}</span>
               {isToday && (
-                <span className="mr-2 rounded-full border border-accent-border bg-accent-muted px-2 py-0.5 text-xs font-semibold text-accent-fg">امروز</span>
+                <span dir="rtl" className="inline-flex items-center whitespace-nowrap rounded-full border border-accent-border bg-accent-muted px-2 py-0.5 text-xs font-semibold text-accent-fg [unicode-bidi:isolate]">امروز</span>
               )}
             </h2>
             <p className="mt-1 text-sm text-fg-muted">
