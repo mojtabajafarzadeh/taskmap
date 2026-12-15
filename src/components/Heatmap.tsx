@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import { addDays, fa, formatFull, formatMonth, persianMonthId, weekdayIndex } from "@/lib/dates";
+import { addDays, fa, formatFull, formatMonth, persianMonthId, persianYearId, weekdayIndex } from "@/lib/dates";
 
 export type Stats = Record<string, { total: number; done: number }>;
 
@@ -68,6 +68,18 @@ export default function Heatmap({
     return id !== prev ? formatMonth(week[0]) : "";
   });
 
+  // برچسب سال در میانه سالِ خودش می‌نشیند: اولین هفته‌ای که سال جدید در آن
+  // دیده می‌شود، یک برچسب خالی می‌گیرد تا هفته‌های آن سال کامل شوند و بعد
+  // وسط بازه سال، عدد همان سال نمایش داده شود (بدون جداکننده هزارگان).
+  const yearOfWeek = weeks.map((week) => persianYearId(week[0]));
+  const yearLabels: string[] = yearOfWeek.map(() => "");
+  yearOfWeek.forEach((id, i) => {
+    if (i > 0 && yearOfWeek[i - 1] === id) return;
+    let count = 0;
+    for (let j = i; j < yearOfWeek.length && yearOfWeek[j] === id; j++) count++;
+    yearLabels[i + Math.floor(count / 2)] = fa(Number(id), false);
+  });
+
   return (
     <div className="overflow-x-auto pb-2" dir="ltr">
       <div className="inline-flex gap-2">
@@ -120,6 +132,16 @@ export default function Heatmap({
               </div>
             ))}
           </div>
+        </div>
+      </div>
+      <div className="mt-1 flex text-[10px] text-fg-muted" aria-hidden="true">
+        <div className="w-[18px] shrink-0" />
+        <div className="flex gap-[3px]">
+          {yearLabels.map((l, i) => (
+            <div key={i} className="relative h-[14px] w-[14px]">
+              <span className="absolute left-0 whitespace-nowrap">{l}</span>
+            </div>
+          ))}
         </div>
       </div>
       <div className="mt-3 flex items-center justify-end gap-1 text-[11px] text-fg-muted" dir="rtl">

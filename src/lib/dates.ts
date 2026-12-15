@@ -28,8 +28,16 @@ const full = new Intl.DateTimeFormat("fa-IR-u-ca-persian", {
 });
 const month = new Intl.DateTimeFormat("fa-IR-u-ca-persian", { month: "short" });
 const monthKey = new Intl.DateTimeFormat("en-US-u-ca-persian", { month: "numeric", year: "numeric" });
+const yearKey = new Intl.DateTimeFormat("en-US-u-ca-persian", { year: "numeric" });
+// رقم‌های فارسیِ خروجی Intl با calendar فارسی؛ برای مقایسه پایدار به لاتین برگردانده می‌شوند.
+const toLatinDigits = (s: string) => s.replace(/[۰-۹]/g, (d) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d)));
 
 export const formatFull = (key: string) => full.format(fromKey(key));
 export const formatMonth = (key: string) => month.format(fromKey(key));
 export const persianMonthId = (key: string) => monthKey.format(fromKey(key));
-export const fa = (n: number) => n.toLocaleString("fa-IR");
+export const persianYearId = (key: string) => {
+  const yearPart = yearKey.formatToParts(fromKey(key)).find((p) => p.type === "year");
+  return yearPart ? toLatinDigits(yearPart.value) : "";
+};
+export const fa = (n: number, grouping = true) =>
+  n.toLocaleString("fa-IR", { useGrouping: grouping });
