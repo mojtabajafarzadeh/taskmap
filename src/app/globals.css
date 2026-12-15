@@ -8,6 +8,21 @@
   font-synthesis: none;
 }
 
+/* Smooth theme switch: the toggle adds .theme-switching for 300ms so
+   backgrounds, borders and text colors cross-fade instead of snapping.
+   Scoped to that class only, so the first paint never transitions. */
+.theme-switching *,
+.theme-switching *::before,
+.theme-switching *::after {
+  transition:
+    background-color 300ms ease,
+    border-color 300ms ease,
+    color 300ms ease,
+    box-shadow 300ms ease,
+    fill 300ms ease,
+    stroke 300ms ease !important;
+}
+
 /*
  * GitHub theme tokens — single source of truth.
  * Dark is the default theme; light is applied via the `.dark` class removal

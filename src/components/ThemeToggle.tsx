@@ -56,10 +56,15 @@ export default function ThemeToggle() {
   }, []);
 
   function toggle() {
-    const next = !document.documentElement.classList.contains("dark");
-    document.documentElement.classList.toggle("dark", next);
+    const root = document.documentElement;
+    const next = !root.classList.contains("dark");
+    // Cross-fade the switch instead of snapping; class is removed after
+    // the transition so first paint / reload stays flash-free.
+    root.classList.add("theme-switching");
+    root.classList.toggle("dark", next);
     localStorage.setItem("theme", next ? "dark" : "light");
     setDark(next);
+    window.setTimeout(() => root.classList.remove("theme-switching"), 350);
   }
 
   return (
