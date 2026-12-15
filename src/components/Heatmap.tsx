@@ -13,17 +13,29 @@ export function rangeFor(today: string) {
   return { start, end };
 }
 
-function colorFor(s?: { total: number; done: number }) {
+export type IntensityMode = "per-day" | "fixed";
+
+function levelFor(ratio: number) {
+  if (ratio <= 0) return "var(--heat-0)";
+  if (ratio <= 0.25) return "var(--heat-1)";
+  if (ratio <= 0.5) return "var(--heat-2)";
+  if (ratio < 1) return "var(--heat-3)";
+  return "var(--heat-4)";
+}
+
+function colorFor(
+  s: { total: number; done: number } | undefined,
+  mode: IntensityMode,
+  fixedMax: number,
+) {
   // Exactly 5 GitHub levels, keyed on completed tasks only: a day with
   // tasks but none done stays at the empty level (heat-0), so the map
-  // never looks green before anything is checked off. done=1 of 4+ maps
-  // to the lightest green (heat-1); the rest follow the done ratio.
+  // never looks green before anything is checked off.
+  // "per-day": the day's own task count is the full-green mark.
+  // "fixed": a user-entered count is the full-green mark for every day.
   if (!s || s.done === 0) return "var(--heat-0)";
-  const p = s.done / s.total;
-  if (p <= 0.25) return "var(--heat-1)";
-  if (p <= 0.5) return "var(--heat-2)";
-  if (p < 1) return "var(--heat-3)";
-  return "var(--heat-4)";
+  const ratio = mode === "fixed" ? s.done / fixedMax : s.done / s.total;
+  return levelFor(ratio);
 }
 
 const DAY_LABELS = ["ش", "ی", "د", "س", "چ", "پ", "ج"];
@@ -33,11 +45,15 @@ export default function Heatmap({
   stats,
   selected,
   onSelect,
+  mode = "per-day",
+  fixedMax = 1,
 }: {
   today: string;
   stats: Stats;
   selected: string;
   onSelect: (d: string) => void;
+  mode?: IntensityMode;
+  fixedMax?: number;
 }) {
   const weeks = useMemo(() => {
     const { start } = rangeFor(today);
@@ -75,9 +91,12 @@ export default function Heatmap({
               <div key={wi} className="flex flex-col gap-[3px]">
                 {week.map((day) => {
                   const future = day > today;
-                  // Future days have no completions yet; recurring daily
-                  // tasks would otherwise tint them green.
-                  const s = future ? undefined : stats[day];
+                  // آینده‌ای که چیزی در آن تیک نخورده خالی می‌ماند (تسک‌های
+                  // روزانه در آمار آن روز شمرده می‌شوند و سلول را سبزِ کاذب
+                  // می‌کردند)؛ اما اگر برای روزی در آینده تسکی تیک خورده
+                  // باشد، همان آمار نمایش داده می‌شود و سلول سبز می‌شود.
+                  const raw = stats[day];
+                  const s = future && (!raw || raw.done === 0) ? undefined : raw;
                   const pct = s && s.total ? Math.round((s.done / s.total) * 100) : 0;
                   const title = `${formatFull(day)}${
                     s ? ` — ${fa(s.done)} از ${fa(s.total)} (${fa(pct)}٪)` : " — بدون تسک"
@@ -94,7 +113,7 @@ export default function Heatmap({
                           ? "ring-2 ring-accent ring-offset-1 ring-offset-surface"
                           : ""
                       } ${future ? "opacity-50" : ""}`}
-                      style={{ backgroundColor: colorFor(s), boxShadow: "var(--heat-shadow)" }}
+                      style={{ backgroundColor: colorFor(s, mode, fixedMax), boxShadow: "var(--heat-shadow)" }}
                     />
                   );
                 })}

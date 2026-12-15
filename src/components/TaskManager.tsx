@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import ThemeToggle from "./ThemeToggle";
-import Heatmap, { rangeFor, type Stats } from "./Heatmap";
+import Heatmap, { rangeFor, type IntensityMode, type Stats } from "./Heatmap";
 import { addDays, fa, formatFull, toKey } from "@/lib/dates";
 
 type Task = { id: number; title: string; type: "daily" | "once"; done: boolean };
@@ -16,6 +16,8 @@ export default function TaskManager() {
   const [title, setTitle] = useState("");
   const [askType, setAskType] = useState(false);
   const [toDelete, setToDelete] = useState<Task | null>(null);
+  const [intensityMode, setIntensityMode] = useState<IntensityMode>("per-day");
+  const [fixedMax, setFixedMax] = useState("4");
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -116,6 +118,8 @@ export default function TaskManager() {
   const doneCount = tasks.filter((t) => t.done).length;
   const pct = tasks.length ? Math.round((doneCount / tasks.length) * 100) : 0;
   const isToday = selected === today;
+  const parsedFixedMax = Number(fixedMax);
+  const fixedMaxValue = Number.isInteger(parsedFixedMax) && parsedFixedMax > 0 ? parsedFixedMax : 1;
 
   return (
     <main className="mx-auto max-w-5xl space-y-6 px-4 py-8" dir="rtl">
@@ -215,8 +219,69 @@ export default function TaskManager() {
       </section>
 
       <section className="rounded-md border border-border bg-surface p-5">
-        <h2 className="mb-4 text-sm font-semibold text-fg">نمای کلی فعالیت‌ها</h2>
-        <Heatmap today={today} stats={stats} selected={selected} onSelect={setSelected} />
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-sm font-semibold text-fg">نمای کلی فعالیت‌ها</h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <div
+              role="radiogroup"
+              aria-label="مبنای شدت رنگ"
+              className="flex rounded-full border border-border bg-input p-1"
+            >
+              <button
+                type="button"
+                role="radio"
+                aria-checked={intensityMode === "per-day"}
+                onClick={() => setIntensityMode("per-day")}
+                className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+                  intensityMode === "per-day"
+                    ? "bg-btn-primary text-btn-primary-fg"
+                    : "text-fg-muted hover:text-fg"
+                }`}
+              >
+                بر اساس تسک‌های روز
+              </button>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={intensityMode === "fixed"}
+                onClick={() => setIntensityMode("fixed")}
+                className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+                  intensityMode === "fixed"
+                    ? "bg-btn-primary text-btn-primary-fg"
+                    : "text-fg-muted hover:text-fg"
+                }`}
+              >
+                عدد ثابت
+              </button>
+            </div>
+            {intensityMode === "fixed" && (
+              <label className="flex items-center gap-2 text-xs text-fg-muted">
+                حداکثر سبز کامل
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  step={1}
+                  value={fixedMax}
+                  onChange={(e) => setFixedMax(e.target.value)}
+                  onBlur={() => {
+                    if (!Number.isInteger(Number(fixedMax)) || Number(fixedMax) < 1) setFixedMax("1");
+                  }}
+                  aria-label="عدد حداکثر سبز کامل"
+                  className="w-20 rounded-md border border-border bg-input px-2 py-1.5 text-sm text-fg outline-none focus:border-accent focus:ring-[3px] focus:ring-accent/30"
+                />
+              </label>
+            )}
+          </div>
+        </div>
+        <Heatmap
+          today={today}
+          stats={stats}
+          selected={selected}
+          onSelect={setSelected}
+          mode={intensityMode}
+          fixedMax={fixedMaxValue}
+        />
       </section>
 
       {askType && (
