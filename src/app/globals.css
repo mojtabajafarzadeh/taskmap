@@ -2,6 +2,12 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* Never synthesize faux bold/italic; only real font files render.
+   Never add letter-spacing to Persian text (it breaks Arabic-script joining). */
+* {
+  font-synthesis: none;
+}
+
 /*
  * GitHub theme tokens — single source of truth.
  * Dark is the default theme; light is applied via the `.dark` class removal

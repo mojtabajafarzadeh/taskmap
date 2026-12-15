@@ -1,11 +1,22 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import { Vazirmatn } from "next/font/google";
 import "./globals.css";
 
 export const metadata: Metadata = {
   title: "مدیریت تسک‌های روزانه",
   description: "تسک‌های روزانه با نمای فعالیت مشابه گیت‌هاب",
 };
+
+// Vazirmatn via next/font: real 400/500/600/700 files with the arabic subset.
+// Every weight used in components (normal, font-semibold=600, font-bold=700)
+// maps to a real file — the browser never synthesizes faux bold.
+const vazirmatn = Vazirmatn({
+  subsets: ["arabic"],
+  weight: ["400", "500", "600", "700"],
+  display: "swap",
+  variable: "--font-vazirmatn",
+});
 
 const themeScript = `(function(){try{var t=localStorage.getItem("theme");var d=t?t==="dark":true;if(d)document.documentElement.classList.add("dark")}catch(e){document.documentElement.classList.add("dark")}})()`;
 
@@ -15,7 +26,12 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
-      <body style={{ fontFamily: "Vazirmatn, Tahoma, system-ui, sans-serif" }} className="min-h-screen bg-canvas text-fg antialiased">{children}</body>
+      <body
+        className={`${vazirmatn.variable} min-h-screen bg-canvas font-sans text-fg antialiased`}
+        style={{ fontFamily: "var(--font-vazirmatn), system-ui, 'Segoe UI', Tahoma, sans-serif" }}
+      >
+        {children}
+      </body>
     </html>
   );
 }
