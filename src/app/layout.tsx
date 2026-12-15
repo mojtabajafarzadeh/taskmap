@@ -15,7 +15,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
-      <body style={{ fontFamily: "Vazirmatn, Tahoma, system-ui, sans-serif" }} className="min-h-screen bg-slate-100 text-slate-900 dark:bg-slate-950 dark:text-slate-100 antialiased">{children}</body>
+      <body style={{ fontFamily: "Vazirmatn, Tahoma, system-ui, sans-serif" }} className="min-h-screen bg-canvas-inset text-fg antialiased">{children}</body>
     </html>
   );
 }

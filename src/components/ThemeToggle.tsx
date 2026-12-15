@@ -22,7 +22,7 @@ export default function ThemeToggle() {
       onClick={toggle}
       aria-label={dark ? "تغییر به حالت روشن" : "تغییر به حالت تاریک"}
       title={dark ? "حالت روشن" : "حالت تاریک"}
-      className="grid h-10 w-10 place-items-center rounded-xl bg-white text-lg shadow-sm ring-1 ring-slate-200 hover:bg-slate-50 dark:bg-slate-900 dark:ring-slate-700 dark:hover:bg-slate-800"
+      className="grid h-10 w-10 place-items-center rounded-md border border-border bg-surface text-lg shadow-sm hover:bg-surface-muted"
     >
       <span suppressHydrationWarning>{dark === null ? "🌓" : dark ? "☀️" : "🌙"}</span>
     </button>

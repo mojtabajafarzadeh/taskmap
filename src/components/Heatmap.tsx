@@ -53,7 +53,7 @@ export default function Heatmap({
   return (
     <div className="overflow-x-auto pb-2" dir="ltr">
       <div className="inline-flex gap-2">
-        <div className="flex flex-col gap-[3px] pt-[18px] text-[10px] text-slate-500 dark:text-slate-400">
+        <div className="flex flex-col gap-[3px] pt-[18px] text-[10px] text-fg-muted">
           {DAY_LABELS.map((l, i) => (
             <div key={i} className="flex h-[14px] items-center">
               {i % 2 === 0 ? l : ""}
@@ -61,7 +61,7 @@ export default function Heatmap({
           ))}
         </div>
         <div>
-          <div className="mb-1 flex gap-[3px] text-[10px] text-slate-500 dark:text-slate-400">
+          <div className="mb-1 flex gap-[3px] text-[10px] text-fg-muted">
             {monthLabels.map((l, i) => (
               <div key={i} className="relative h-[14px] w-[14px]">
                 <span className="absolute left-0 whitespace-nowrap">{l}</span>
@@ -87,9 +87,9 @@ export default function Heatmap({
                       onClick={() => onSelect(day)}
                       className={`h-[14px] w-[14px] rounded-[3px] transition hover:scale-125 focus:outline-none ${
                         selected === day
-                          ? "ring-2 ring-indigo-500 ring-offset-1 dark:ring-offset-slate-900"
+                          ? "ring-2 ring-accent ring-offset-1 ring-offset-surface"
                           : day === today
-                            ? "ring-1 ring-slate-500"
+                            ? "ring-1 ring-fg-subtle"
                             : ""
                       } ${future ? "opacity-50" : ""}`}
                       style={{ backgroundColor: colorFor(s) }}
@@ -101,7 +101,7 @@ export default function Heatmap({
           </div>
         </div>
       </div>
-      <div className="mt-3 flex items-center justify-end gap-1 text-[11px] text-slate-500 dark:text-slate-400" dir="rtl">
+      <div className="mt-3 flex items-center justify-end gap-1 text-[11px] text-fg-muted" dir="rtl">
         <span>کم</span>
         { [0, 1, 2, 3, 4, 5, 6].map((c) => (
           <span key={c} className="h-[12px] w-[12px] rounded-[3px]" style={{ backgroundColor: `var(--hm-${c})` }} />

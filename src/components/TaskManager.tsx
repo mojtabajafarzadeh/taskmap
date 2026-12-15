@@ -121,8 +121,8 @@ export default function TaskManager() {
     <main className="mx-auto max-w-5xl space-y-6 px-4 py-8" dir="rtl">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">مدیریت تسک‌های روزانه</h1>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">روی هر مربع بزن تا تسک‌های همان روز را ببینی.</p>
+          <h1 className="text-2xl font-bold text-fg">مدیریت تسک‌های روزانه</h1>
+          <p className="mt-1 text-sm text-fg-muted">روی هر مربع بزن تا تسک‌های همان روز را ببینی.</p>
         </div>
         <div className="flex items-center gap-3 text-center">
           <ThemeToggle />
@@ -132,76 +132,76 @@ export default function TaskManager() {
         </div>
       </header>
 
-      <section className="rounded-2xl bg-white dark:bg-slate-900 p-5 shadow-sm ring-1 ring-slate-200 dark:ring-slate-700">
+      <section className="rounded-md border border-border bg-surface p-5 shadow-sm">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
+            <h2 className="text-lg font-semibold text-fg">
               {formatFull(selected)}
               {isToday && (
-                <span className="mr-2 rounded-full bg-indigo-100 dark:bg-indigo-900/50 px-2 py-0.5 text-xs text-indigo-700 dark:text-indigo-300">امروز</span>
+                <span className="mr-2 rounded-full bg-accent-muted px-2 py-0.5 text-xs text-accent-fg">امروز</span>
               )}
             </h2>
-            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+            <p className="mt-1 text-sm text-fg-muted">
               {tasks.length ? `${fa(doneCount)} از ${fa(tasks.length)} تسک انجام شده (${fa(pct)}٪)` : "تسکی برای این روز نیست"}
             </p>
           </div>
           {!isToday && (
             <button
               onClick={() => setSelected(today)}
-              className="rounded-lg border border-slate-300 dark:border-slate-600 px-3 py-1.5 text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
+              className="rounded-md border border-border px-3 py-1.5 text-sm text-fg hover:bg-surface-muted"
             >
               برگشت به امروز
             </button>
           )}
         </div>
 
-        <div className="mb-5 h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-          <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${pct}%` }} />
+        <div className="mb-5 h-2 overflow-hidden rounded-full bg-surface-muted">
+          <div className="h-full rounded-full bg-success-emphasis transition-all" style={{ width: `${pct}%` }} />
         </div>
 
-        <form onSubmit={addTask} className="mb-5 space-y-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 p-4">
+        <form onSubmit={addTask} className="mb-5 space-y-3 rounded-md border border-border-muted bg-surface-muted p-4">
           <div className="flex gap-2">
             <input
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               maxLength={200}
               placeholder="تسک جدید..."
-              className="min-w-0 flex-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-3 py-2 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 dark:focus:ring-indigo-900"
+              className="min-w-0 flex-1 rounded-md border border-border bg-surface px-3 py-2 text-sm text-fg outline-none focus:border-accent focus:ring-2 focus:ring-accent/30"
             />
             <button
               type="submit"
               disabled={!title.trim()}
-              className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50"
+              className="rounded-md bg-success-emphasis px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50"
             >
               افزودن
             </button>
           </div>
-          {error && <p className="text-sm text-red-600">{error}</p>}
+          {error && <p className="text-sm text-danger-fg">{error}</p>}
         </form>
 
         {loading ? (
-          <p className="py-6 text-center text-sm text-slate-400 dark:text-slate-500">در حال بارگذاری...</p>
+          <p className="py-6 text-center text-sm text-fg-subtle">در حال بارگذاری...</p>
         ) : tasks.length === 0 ? (
-          <p className="py-6 text-center text-sm text-slate-400 dark:text-slate-500">هنوز تسکی اضافه نشده است.</p>
+          <p className="py-6 text-center text-sm text-fg-subtle">هنوز تسکی اضافه نشده است.</p>
         ) : (
-          <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+          <ul className="divide-y divide-border-muted">
             {tasks.map((task) => (
               <li key={task.id} className="group flex items-center gap-3 py-3">
                 <input
                   type="checkbox"
                   checked={task.done}
                   onChange={() => toggle(task)}
-                  className="h-5 w-5 cursor-pointer accent-emerald-600"
+                  className="h-5 w-5 cursor-pointer accent-success"
                 />
-                <span className={`flex-1 text-sm ${task.done ? "text-slate-400 dark:text-slate-500 line-through" : "text-slate-800 dark:text-slate-100"}`}>
+                <span className={`flex-1 text-sm ${task.done ? "text-fg-subtle line-through" : "text-fg"}`}>
                   {task.title}
                 </span>
                 {task.type === "daily" && (
-                  <span className="rounded-full bg-sky-100 dark:bg-sky-900/50 px-2 py-0.5 text-xs text-sky-700 dark:text-sky-300">🔁 روزانه</span>
+                  <span className="rounded-full bg-accent-muted px-2 py-0.5 text-xs text-accent-fg">🔁 روزانه</span>
                 )}
                 <button
                   onClick={() => setToDelete(task)}
-                  className="rounded-md px-2 py-1 text-sm text-red-500 hover:bg-red-50 dark:hover:bg-red-950/50"
+                  className="rounded-md px-2 py-1 text-sm text-danger-fg hover:bg-danger-muted"
                   aria-label="حذف"
                 >
                   حذف
@@ -212,8 +212,8 @@ export default function TaskManager() {
         )}
       </section>
 
-      <section className="rounded-2xl bg-white dark:bg-slate-900 p-5 shadow-sm ring-1 ring-slate-200 dark:ring-slate-700">
-        <h2 className="mb-4 text-sm font-semibold text-slate-700 dark:text-slate-200">نمای کلی فعالیت‌ها</h2>
+      <section className="rounded-md border border-border bg-surface p-5 shadow-sm">
+        <h2 className="mb-4 text-sm font-semibold text-fg">نمای کلی فعالیت‌ها</h2>
         <Heatmap today={today} stats={stats} selected={selected} onSelect={setSelected} />
       </section>
 
@@ -222,26 +222,26 @@ export default function TaskManager() {
           className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4"
           onClick={() => setAskType(false)}
         >
-          <div className="w-full max-w-sm rounded-2xl bg-white dark:bg-slate-900 p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
-            <h3 className="mb-1 font-semibold text-slate-900 dark:text-slate-100">«{title.trim()}»</h3>
-            <p className="mb-4 text-sm text-slate-500 dark:text-slate-400">این تسک برای چه روزهایی باشد؟</p>
+          <div className="w-full max-w-sm rounded-md border border-border bg-surface p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
+            <h3 className="mb-1 font-semibold text-fg">«{title.trim()}»</h3>
+            <p className="mb-4 text-sm text-fg-muted">این تسک برای چه روزهایی باشد؟</p>
             <div className="space-y-2">
               <button
                 onClick={() => createTask("once")}
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-600 px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-800"
+                className="w-full rounded-md border border-border px-4 py-2 text-sm hover:bg-surface-muted"
               >
                 فقط برای {isToday ? "امروز" : "این روز"}
               </button>
               <button
                 onClick={() => createTask("daily")}
-                className="w-full rounded-lg bg-indigo-600 px-4 py-2 text-sm text-white hover:bg-indigo-700"
+                className="w-full rounded-md bg-success-emphasis px-4 py-2 text-sm text-white hover:opacity-90"
               >
                 🔁 تکرار هر روز
               </button>
             </div>
             <button
               onClick={() => setAskType(false)}
-              className="mt-2 w-full rounded-lg px-4 py-2 text-sm text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800"
+              className="mt-2 w-full rounded-md px-4 py-2 text-sm text-fg-muted hover:bg-surface-muted"
             >
               انصراف
             </button>
@@ -254,21 +254,21 @@ export default function TaskManager() {
           className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4"
           onClick={() => setToDelete(null)}
         >
-          <div className="w-full max-w-sm rounded-2xl bg-white dark:bg-slate-900 p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
-            <h3 className="mb-1 font-semibold text-slate-900 dark:text-slate-100">حذف «{toDelete.title}»</h3>
+          <div className="w-full max-w-sm rounded-md border border-border bg-surface p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
+            <h3 className="mb-1 font-semibold text-fg">حذف «{toDelete.title}»</h3>
             {toDelete.type === "daily" ? (
               <>
-                <p className="mb-4 text-sm text-slate-500 dark:text-slate-400">این تسک هر روز تکرار می‌شود. چطور حذف شود؟</p>
+                <p className="mb-4 text-sm text-fg-muted">این تسک هر روز تکرار می‌شود. چطور حذف شود؟</p>
                 <div className="space-y-2">
                   <button
                     onClick={() => remove(toDelete, "today")}
-                    className="w-full rounded-lg border border-slate-300 dark:border-slate-600 px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-800"
+                    className="w-full rounded-md border border-border px-4 py-2 text-sm hover:bg-surface-muted"
                   >
                     فقط برای {isToday ? "امروز" : "این روز"}
                   </button>
                   <button
                     onClick={() => remove(toDelete, "all")}
-                    className="w-full rounded-lg bg-red-600 px-4 py-2 text-sm text-white hover:bg-red-700"
+                    className="w-full rounded-md bg-danger-emphasis px-4 py-2 text-sm text-white hover:opacity-90"
                   >
                     برای همه روزها (از این روز به بعد)
                   </button>
@@ -276,10 +276,10 @@ export default function TaskManager() {
               </>
             ) : (
               <>
-                <p className="mb-4 text-sm text-slate-500 dark:text-slate-400">این تسک فقط مخصوص همین روز است. حذف شود؟</p>
+                <p className="mb-4 text-sm text-fg-muted">این تسک فقط مخصوص همین روز است. حذف شود؟</p>
                 <button
                   onClick={() => remove(toDelete, "today")}
-                  className="w-full rounded-lg bg-red-600 px-4 py-2 text-sm text-white hover:bg-red-700"
+                  className="w-full rounded-md bg-danger-emphasis px-4 py-2 text-sm text-white hover:opacity-90"
                 >
                   حذف
                 </button>
@@ -287,7 +287,7 @@ export default function TaskManager() {
             )}
             <button
               onClick={() => setToDelete(null)}
-              className="mt-2 w-full rounded-lg px-4 py-2 text-sm text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800"
+              className="mt-2 w-full rounded-md px-4 py-2 text-sm text-fg-muted hover:bg-surface-muted"
             >
               انصراف
             </button>
@@ -300,9 +300,9 @@ export default function TaskManager() {
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-xl bg-white dark:bg-slate-900 px-4 py-2 shadow-sm ring-1 ring-slate-200 dark:ring-slate-700">
-      <div className="text-lg font-bold text-emerald-700 dark:text-emerald-400">{value}</div>
-      <div className="text-[11px] text-slate-500 dark:text-slate-400">{label}</div>
+    <div className="rounded-md border border-border bg-surface px-4 py-2 shadow-sm">
+      <div className="text-lg font-bold text-success-fg">{value}</div>
+      <div className="text-[11px] text-fg-muted">{label}</div>
     </div>
   );
 }
