@@ -14,14 +14,14 @@ export function rangeFor(today: string) {
 }
 
 function colorFor(s?: { total: number; done: number }) {
-  if (!s || s.total === 0) return "var(--hm-0)";
+  // Exactly 5 GitHub levels. Existing ratio logic is preserved; the old
+  // 0 / <=25% / <=50% / <=75% / <100% / 100% bands collapse onto --heat-1..4.
+  if (!s || s.total === 0) return "var(--heat-0)";
   const p = s.done / s.total;
-  if (p === 0) return "var(--hm-1)";
-  if (p <= 0.25) return "var(--hm-2)";
-  if (p <= 0.5) return "var(--hm-3)";
-  if (p <= 0.75) return "var(--hm-4)";
-  if (p < 1) return "var(--hm-5)";
-  return "var(--hm-6)";
+  if (p === 0) return "var(--heat-1)";
+  if (p <= 0.5) return "var(--heat-2)";
+  if (p < 1) return "var(--heat-3)";
+  return "var(--heat-4)";
 }
 
 const DAY_LABELS = ["ش", "ی", "د", "س", "چ", "پ", "ج"];
@@ -85,14 +85,12 @@ export default function Heatmap({
                       title={title}
                       aria-label={title}
                       onClick={() => onSelect(day)}
-                      className={`h-[14px] w-[14px] rounded-[3px] transition hover:scale-125 focus:outline-none ${
-                        selected === day
+                      className={`h-[14px] w-[14px] rounded-[2px] transition hover:scale-125 focus:outline-none hover:ring-1 hover:ring-fg-muted ${
+                        selected === day || day === today
                           ? "ring-2 ring-accent ring-offset-1 ring-offset-surface"
-                          : day === today
-                            ? "ring-1 ring-fg-subtle"
-                            : ""
+                          : ""
                       } ${future ? "opacity-50" : ""}`}
-                      style={{ backgroundColor: colorFor(s) }}
+                      style={{ backgroundColor: colorFor(s), boxShadow: "var(--heat-shadow)" }}
                     />
                   );
                 })}
@@ -103,8 +101,8 @@ export default function Heatmap({
       </div>
       <div className="mt-3 flex items-center justify-end gap-1 text-[11px] text-fg-muted" dir="rtl">
         <span>کم</span>
-        { [0, 1, 2, 3, 4, 5, 6].map((c) => (
-          <span key={c} className="h-[12px] w-[12px] rounded-[3px]" style={{ backgroundColor: `var(--hm-${c})` }} />
+        { [0, 1, 2, 3, 4].map((c) => (
+          <span key={c} className="h-[12px] w-[12px] rounded-[2px]" style={{ backgroundColor: `var(--heat-${c})`, boxShadow: "var(--heat-shadow)" }} />
         ))}
         <span>زیاد</span>
       </div>

@@ -3,37 +3,42 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
- * GitHub Primer color tokens (light / dark)
- * Source values: github.com/primer/primitives — light & dark default schemes.
- * Tailwind utilities generated from these vars: bg-canvas, bg-surface,
- * text-fg, text-fg-muted, border-border, bg-accent, text-success, ...
+ * GitHub theme tokens — single source of truth.
+ * Dark is the default theme; light is applied via the `.dark` class removal
+ * (see themeScript in layout.tsx). Tailwind utilities are generated from
+ * these vars through @theme below (bg-canvas, bg-surface, text-fg, ...).
+ * No component may hardcode color literals; everything routes through here.
  */
 @theme inline {
   --color-canvas: var(--bg-canvas);
-  --color-canvas-inset: var(--bg-canvas-inset);
+  --color-canvas-inset: var(--bg-inset);
   --color-surface: var(--bg-surface);
-  --color-surface-muted: var(--bg-surface-muted);
+  --color-surface-muted: var(--bg-input);
+  --color-input: var(--bg-input);
   --color-fg: var(--fg-default);
   --color-fg-muted: var(--fg-muted);
-  --color-fg-subtle: var(--fg-subtle);
+  --color-fg-subtle: var(--fg-muted);
   --color-border: var(--border-default);
   --color-border-muted: var(--border-muted);
   --color-accent: var(--accent);
-  --color-accent-emphasis: var(--accent-emphasis);
+  --color-accent-emphasis: var(--accent);
   --color-accent-muted: var(--accent-muted);
-  --color-accent-fg: var(--accent-fg);
-  --color-success: var(--success);
-  --color-success-emphasis: var(--success-emphasis);
-  --color-success-fg: var(--success-fg);
-  --color-success-muted: var(--success-muted);
+  --color-accent-fg: var(--accent);
+  --color-success: var(--btn-primary-bg);
+  --color-success-emphasis: var(--btn-primary-bg);
+  --color-success-fg: var(--btn-primary-bg);
+  --color-success-muted: var(--btn-primary-bg);
   --color-danger: var(--danger);
-  --color-danger-emphasis: var(--danger-emphasis);
-  --color-danger-fg: var(--danger-fg);
+  --color-danger-emphasis: var(--danger);
+  --color-danger-fg: var(--danger);
   --color-danger-muted: var(--danger-muted);
-  --color-attention: var(--attention);
-  --color-attention-muted: var(--attention-muted);
-  --color-done: var(--done);
-  --color-done-muted: var(--done-muted);
+  --color-btn-primary: var(--btn-primary-bg);
+  --color-btn-primary-hover: var(--btn-primary-hover);
+  --color-btn-primary-fg: var(--btn-primary-fg);
+  --color-on-emphasis: var(--btn-primary-fg);
+  --color-btn-secondary: var(--btn-secondary-bg);
+  --color-btn-secondary-hover: var(--btn-secondary-hover);
+  --color-overlay: var(--overlay);
 }
 
 :root {
@@ -41,110 +46,109 @@
 
   /* surfaces */
   --bg-canvas: #ffffff;
-  --bg-canvas-inset: #f6f8fa;
-  --bg-surface: #ffffff;
-  --bg-surface-muted: #f6f8fa;
+  --bg-surface: #f6f8fa;
+  --bg-input: #ffffff;
+  --bg-inset: #f6f8fa;
+
+  /* borders */
+  --border-default: #d0d7de;
+  --border-muted: #d8dee4;
 
   /* foreground */
   --fg-default: #1f2328;
-  --fg-muted: #59636e;
-  --fg-subtle: #6e7781;
+  --fg-muted: #656d76;
 
-  /* borders */
-  --border-default: #d1d9e0;
-  --border-muted: #d8dee4;
-
-  /* accent (Primer blue) */
+  /* accent */
   --accent: #0969da;
-  --accent-emphasis: #0969da;
   --accent-muted: #ddf4ff;
-  --accent-fg: #0969da;
 
-  /* success (Primer green) */
-  --success: #1a7f37;
-  --success-emphasis: #1f883d;
-  --success-fg: #1a7f37;
-  --success-muted: #dafbe1;
+  /* buttons */
+  --btn-primary-bg: #1f883d;
+  --btn-primary-hover: #1a7f37;
+  --btn-primary-fg: #ffffff;
+  --btn-primary-border: rgba(31, 35, 40, 0.15);
+  --btn-secondary-bg: #f6f8fa;
+  --btn-secondary-hover: #f3f4f6;
+  --btn-secondary-border: rgba(31, 35, 40, 0.15);
 
-  /* danger (Primer red) */
+  /* danger */
   --danger: #d1242f;
-  --danger-emphasis: #cf222e;
-  --danger-fg: #cf222e;
   --danger-muted: #ffebe9;
 
-  /* attention / done */
-  --attention: #9a6700;
-  --attention-muted: #fff8c5;
-  --done: #8250df;
-  --done-muted: #fbefff;
+  /* overlay / misc */
+  --overlay: rgba(31, 35, 40, 0.5);
+  --cell-outline: rgba(31, 35, 40, 0.06);
+  --heat-shadow: 0 0 0 1px rgba(31, 35, 40, 0.06) inset;
 
-  /* contribution heatmap — GitHub green scale */
-  --hm-0: #eff1f3;
-  --hm-1: #d3d8de;
-  --hm-2: #aceebb;
-  --hm-3: #4ac26b;
-  --hm-4: #2da44e;
-  --hm-5: #1a7f37;
-  --hm-6: #0b4f26;
+  /* contribution heatmap — 5 levels (GitHub light) */
+  --heat-0: #ebedf0;
+  --heat-1: #9be9a8;
+  --heat-2: #40c463;
+  --heat-3: #30a14e;
+  --heat-4: #216e39;
 }
 
 .dark {
   color-scheme: dark;
 
-  /* surfaces — GitHub dark: canvas #0d1117, surface #151b23 */
+  /* surfaces */
   --bg-canvas: #0d1117;
-  --bg-canvas-inset: #010409;
-  --bg-surface: #151b23;
-  --bg-surface-muted: #0d1117;
-
-  /* foreground */
-  --fg-default: #f0f6fc;
-  --fg-muted: #9198a1;
-  --fg-subtle: #7d8590;
+  --bg-surface: #161b22;
+  --bg-input: #0d1117;
+  --bg-inset: #010409;
 
   /* borders */
-  --border-default: #3d444d;
-  --border-muted: #2f3642;
+  --border-default: #30363d;
+  --border-muted: #21262d;
 
-  /* accent (Primer dark blue) */
-  --accent: #4493f8;
-  --accent-emphasis: #1f6feb;
-  --accent-muted: #388bfd26;
-  --accent-fg: #4493f8;
+  /* foreground */
+  --fg-default: #e6edf3;
+  --fg-muted: #7d8590;
 
-  /* success */
-  --success: #3fb950;
-  --success-emphasis: #238636;
-  --success-fg: #3fb950;
-  --success-muted: #3fb95026;
+  /* accent */
+  --accent: #2f81f7;
+  --accent-muted: rgba(47, 129, 247, 0.15);
+
+  /* buttons */
+  --btn-primary-bg: #238636;
+  --btn-primary-hover: #2ea043;
+  --btn-primary-fg: #ffffff;
+  --btn-primary-border: rgba(240, 246, 252, 0.1);
+  --btn-secondary-bg: #21262d;
+  --btn-secondary-hover: #30363d;
+  --btn-secondary-border: rgba(240, 246, 252, 0.1);
 
   /* danger */
   --danger: #f85149;
-  --danger-emphasis: #da3633;
-  --danger-fg: #ff7b72;
-  --danger-muted: #f851491a;
+  --danger-muted: rgba(248, 81, 73, 0.15);
 
-  /* attention / done */
-  --attention: #d29922;
-  --attention-muted: #bb800926;
-  --done: #a371f7;
-  --done-muted: #8959f026;
+  /* overlay / misc */
+  --overlay: rgba(1, 4, 9, 0.7);
+  --cell-outline: rgba(240, 246, 252, 0.05);
+  --heat-shadow: 0 0 0 1px rgba(240, 246, 252, 0.05) inset;
 
-  /* contribution heatmap — GitHub dark green scale */
-  --hm-0: #161b22;
-  --hm-1: #2b323b;
-  --hm-2: #0e4429;
-  --hm-3: #006d32;
-  --hm-4: #26a641;
-  --hm-5: #39d353;
-  --hm-6: #7ee787;
+  /* contribution heatmap — 5 levels (GitHub dark) */
+  --heat-0: #161b22;
+  --heat-1: #0e4429;
+  --heat-2: #006d32;
+  --heat-3: #26a641;
+  --heat-4: #39d353;
 }
 
 body {
-  background-color: var(--bg-canvas-inset);
+  background-color: var(--bg-canvas);
   color: var(--fg-default);
 }
 
 ::selection {
   background-color: var(--accent-muted);
+}
+
+input::placeholder {
+  color: var(--fg-muted);
+}
+
+/* Native tooltip (title attribute) follows the theme tokens */
+[title] {
+  color-scheme: inherit;
 }

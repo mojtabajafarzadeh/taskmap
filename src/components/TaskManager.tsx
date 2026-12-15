@@ -132,7 +132,7 @@ export default function TaskManager() {
         </div>
       </header>
 
-      <section className="rounded-md border border-border bg-surface p-5 shadow-sm">
+      <section className="rounded-md border border-border bg-surface p-5">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-lg font-semibold text-fg">
@@ -155,23 +155,23 @@ export default function TaskManager() {
           )}
         </div>
 
-        <div className="mb-5 h-2 overflow-hidden rounded-full bg-surface-muted">
-          <div className="h-full rounded-full bg-success-emphasis transition-all" style={{ width: `${pct}%` }} />
+        <div className="mb-5 h-2 overflow-hidden rounded-full bg-canvas-inset">
+          <div className="h-full rounded-full bg-btn-primary transition-all" style={{ width: `${pct}%` }} />
         </div>
 
-        <form onSubmit={addTask} className="mb-5 space-y-3 rounded-md border border-border-muted bg-surface-muted p-4">
+        <form onSubmit={addTask} className="mb-5 space-y-3 rounded-md border border-border-muted bg-canvas-inset p-4">
           <div className="flex gap-2">
             <input
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               maxLength={200}
               placeholder="تسک جدید..."
-              className="min-w-0 flex-1 rounded-md border border-border bg-surface px-3 py-2 text-sm text-fg outline-none focus:border-accent focus:ring-2 focus:ring-accent/30"
+              className="min-w-0 flex-1 rounded-md border border-border bg-input px-3 py-2 text-sm text-fg outline-none focus:border-accent focus:ring-[3px] focus:ring-accent/30"
             />
             <button
               type="submit"
               disabled={!title.trim()}
-              className="rounded-md bg-success-emphasis px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50"
+              className="rounded-md border border-btn-primary-border bg-btn-primary px-4 py-2 text-sm font-semibold text-btn-primary-fg hover:bg-btn-primary-hover disabled:opacity-50 disabled:hover:bg-btn-primary"
             >
               افزودن
             </button>
@@ -180,9 +180,9 @@ export default function TaskManager() {
         </form>
 
         {loading ? (
-          <p className="py-6 text-center text-sm text-fg-subtle">در حال بارگذاری...</p>
+          <p className="py-6 text-center text-sm text-fg-muted">در حال بارگذاری...</p>
         ) : tasks.length === 0 ? (
-          <p className="py-6 text-center text-sm text-fg-subtle">هنوز تسکی اضافه نشده است.</p>
+          <p className="py-6 text-center text-sm text-fg-muted">هنوز تسکی اضافه نشده است.</p>
         ) : (
           <ul className="divide-y divide-border-muted">
             {tasks.map((task) => (
@@ -191,9 +191,9 @@ export default function TaskManager() {
                   type="checkbox"
                   checked={task.done}
                   onChange={() => toggle(task)}
-                  className="h-5 w-5 cursor-pointer accent-success"
+                  className="h-5 w-5 cursor-pointer accent-btn-primary"
                 />
-                <span className={`flex-1 text-sm ${task.done ? "text-fg-subtle line-through" : "text-fg"}`}>
+                <span className={`flex-1 text-sm ${task.done ? "text-fg-muted line-through" : "text-fg"}`}>
                   {task.title}
                 </span>
                 {task.type === "daily" && (
@@ -212,17 +212,17 @@ export default function TaskManager() {
         )}
       </section>
 
-      <section className="rounded-md border border-border bg-surface p-5 shadow-sm">
+      <section className="rounded-md border border-border bg-surface p-5">
         <h2 className="mb-4 text-sm font-semibold text-fg">نمای کلی فعالیت‌ها</h2>
         <Heatmap today={today} stats={stats} selected={selected} onSelect={setSelected} />
       </section>
 
       {askType && (
         <div
-          className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4"
+          className="fixed inset-0 z-50 grid place-items-center bg-overlay p-4"
           onClick={() => setAskType(false)}
         >
-          <div className="w-full max-w-sm rounded-md border border-border bg-surface p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
+          <div className="w-full max-w-sm rounded-md border border-border bg-surface p-5" onClick={(e) => e.stopPropagation()}>
             <h3 className="mb-1 font-semibold text-fg">«{title.trim()}»</h3>
             <p className="mb-4 text-sm text-fg-muted">این تسک برای چه روزهایی باشد؟</p>
             <div className="space-y-2">
@@ -234,7 +234,7 @@ export default function TaskManager() {
               </button>
               <button
                 onClick={() => createTask("daily")}
-                className="w-full rounded-md bg-success-emphasis px-4 py-2 text-sm text-white hover:opacity-90"
+                className="w-full rounded-md border border-btn-primary-border bg-btn-primary px-4 py-2 text-sm font-semibold text-btn-primary-fg hover:bg-btn-primary-hover"
               >
                 🔁 تکرار هر روز
               </button>
@@ -251,10 +251,10 @@ export default function TaskManager() {
 
       {toDelete && (
         <div
-          className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4"
+          className="fixed inset-0 z-50 grid place-items-center bg-overlay p-4"
           onClick={() => setToDelete(null)}
         >
-          <div className="w-full max-w-sm rounded-md border border-border bg-surface p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
+          <div className="w-full max-w-sm rounded-md border border-border bg-surface p-5" onClick={(e) => e.stopPropagation()}>
             <h3 className="mb-1 font-semibold text-fg">حذف «{toDelete.title}»</h3>
             {toDelete.type === "daily" ? (
               <>
@@ -268,7 +268,7 @@ export default function TaskManager() {
                   </button>
                   <button
                     onClick={() => remove(toDelete, "all")}
-                    className="w-full rounded-md bg-danger-emphasis px-4 py-2 text-sm text-white hover:opacity-90"
+                    className="w-full rounded-md bg-danger px-4 py-2 text-sm font-semibold text-on-emphasis hover:opacity-90"
                   >
                     برای همه روزها (از این روز به بعد)
                   </button>
@@ -279,7 +279,7 @@ export default function TaskManager() {
                 <p className="mb-4 text-sm text-fg-muted">این تسک فقط مخصوص همین روز است. حذف شود؟</p>
                 <button
                   onClick={() => remove(toDelete, "today")}
-                  className="w-full rounded-md bg-danger-emphasis px-4 py-2 text-sm text-white hover:opacity-90"
+                  className="w-full rounded-md bg-danger px-4 py-2 text-sm font-semibold text-on-emphasis hover:opacity-90"
                 >
                   حذف
                 </button>
@@ -300,8 +300,8 @@ export default function TaskManager() {
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-md border border-border bg-surface px-4 py-2 shadow-sm">
-      <div className="text-lg font-bold text-success-fg">{value}</div>
+    <div className="rounded-md border border-border bg-surface px-4 py-2">
+      <div className="text-lg font-semibold text-fg">{value}</div>
       <div className="text-[11px] text-fg-muted">{label}</div>
     </div>
   );
