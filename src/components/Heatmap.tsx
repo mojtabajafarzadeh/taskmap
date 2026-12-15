@@ -14,11 +14,13 @@ export function rangeFor(today: string) {
 }
 
 function colorFor(s?: { total: number; done: number }) {
-  // Exactly 5 GitHub levels. Existing ratio logic is preserved; the old
-  // 0 / <=25% / <=50% / <=75% / <100% / 100% bands collapse onto --heat-1..4.
-  if (!s || s.total === 0) return "var(--heat-0)";
+  // Exactly 5 GitHub levels, keyed on completed tasks only: a day with
+  // tasks but none done stays at the empty level (heat-0), so the map
+  // never looks green before anything is checked off. done=1 of 4+ maps
+  // to the lightest green (heat-1); the rest follow the done ratio.
+  if (!s || s.done === 0) return "var(--heat-0)";
   const p = s.done / s.total;
-  if (p === 0) return "var(--heat-1)";
+  if (p <= 0.25) return "var(--heat-1)";
   if (p <= 0.5) return "var(--heat-2)";
   if (p < 1) return "var(--heat-3)";
   return "var(--heat-4)";
@@ -72,8 +74,10 @@ export default function Heatmap({
             {weeks.map((week, wi) => (
               <div key={wi} className="flex flex-col gap-[3px]">
                 {week.map((day) => {
-                  const s = stats[day];
                   const future = day > today;
+                  // Future days have no completions yet; recurring daily
+                  // tasks would otherwise tint them green.
+                  const s = future ? undefined : stats[day];
                   const pct = s && s.total ? Math.round((s.done / s.total) * 100) : 0;
                   const title = `${formatFull(day)}${
                     s ? ` — ${fa(s.done)} از ${fa(s.total)} (${fa(pct)}٪)` : " — بدون تسک"
