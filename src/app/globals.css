@@ -1,0 +1,25 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  color-scheme: light;
+  --hm-0: #ebedf0;
+  --hm-1: #d3d8de;
+  --hm-2: #aceebb;
+  --hm-3: #4ac26b;
+  --hm-4: #2da44e;
+  --hm-5: #1a7f37;
+  --hm-6: #0b4f26;
+}
+
+.dark {
+  color-scheme: dark;
+  --hm-0: #161b22;
+  --hm-1: #2b323b;
+  --hm-2: #0e4429;
+  --hm-3: #006d32;
+  --hm-4: #26a641;
+  --hm-5: #39d353;
+  --hm-6: #7ee787;
+}
