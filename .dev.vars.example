@@ -1,0 +1,11 @@
+# For `npm run cf:preview` only. Never commit real secrets.
+# Copy to .dev.vars and fill with a test bot token or your real bot token.
+TASKMAP_MODE=telegram
+TASKMAP_RUNTIME=worker
+TELEGRAM_BOT_TOKEN=123456:TEST_TOKEN_abcdefghijklmnopqrstuv
+TELEGRAM_WEBHOOK_SECRET=change-me
+TELEGRAM_WEBAPP_URL=https://taskmap.example.com
+TELEGRAM_BOT_USERNAME=your_bot
+TELEGRAM_DEFAULT_TIMEZONE=Asia/Tehran
+TELEGRAM_INIT_DATA_MAX_AGE=300
+TELEGRAM_TEST_ENV=0

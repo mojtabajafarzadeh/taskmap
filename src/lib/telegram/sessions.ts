@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { sqlite } from "@/db";
+import { sqlite } from "@/db/context";
 import { nowSql } from "@/lib/time";
 
 const SESSION_TTL_SECONDS = 12 * 60 * 60;

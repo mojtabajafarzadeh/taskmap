@@ -1,4 +1,4 @@
-import { db } from "@/db";
+import { db } from "@/db/context";
 import { users } from "@/db/schema";
 import { asc, eq, isNull } from "drizzle-orm";
 import { isValidTimeZone } from "./dates";

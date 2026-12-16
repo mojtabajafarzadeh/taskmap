@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import Database from "better-sqlite3";
 import { LATEST_MIGRATION_VERSION, migrate } from "../src/db/migrations.ts";
+import { createNodeDriver } from "../src/db/node-driver.ts";
 
 function tempDb() {
   const dir = mkdtempSync(path.join(tmpdir(), "taskmap-test-"));
@@ -12,6 +13,7 @@ function tempDb() {
   sqlite.pragma("foreign_keys = OFF");
   return {
     sqlite,
+    driver: createNodeDriver(sqlite),
     close() {
       sqlite.close();
       rmSync(dir, { recursive: true, force: true });
@@ -22,7 +24,7 @@ function tempDb() {
 test("fresh database migrates to the latest version with a local user", () => {
   const db = tempDb();
   try {
-    migrate(db.sqlite);
+    migrate(db.driver);
     const version = db.sqlite.prepare("SELECT MAX(version) AS v FROM schema_migrations").get();
     assert.equal(version.v, LATEST_MIGRATION_VERSION);
     const localUsers = db.sqlite.prepare("SELECT COUNT(*) AS c FROM users WHERE telegram_id IS NULL").get();
@@ -44,7 +46,7 @@ test("fresh database migrates to the latest version with a local user", () => {
         .get(table);
       assert.equal(row?.name, table, `missing table ${table}`);
     }
-    migrate(db.sqlite);
+    migrate(db.driver);
     const count = db.sqlite.prepare("SELECT COUNT(*) AS c FROM schema_migrations").get();
     assert.equal(count.c, LATEST_MIGRATION_VERSION);
     const users = db.sqlite.prepare("SELECT COUNT(*) AS c FROM users WHERE telegram_id IS NULL").get();
@@ -97,7 +99,7 @@ test("legacy database keeps tasks and migrates dashboard/dedup rows", () => {
         VALUES (1, 1, 11, 77, '2026-12-15', 'stats');
     `);
 
-    migrate(db.sqlite);
+    migrate(db.driver);
 
     const task = db.sqlite.prepare("SELECT * FROM tasks WHERE id = 1").get();
     assert.equal(task.title, "کهنه");
@@ -123,7 +125,7 @@ test("legacy database keeps tasks and migrates dashboard/dedup rows", () => {
     assert.equal(inbox.status, "done");
     assert.equal(inbox.kind, "legacy");
 
-    migrate(db.sqlite);
+    migrate(db.driver);
     const tasks = db.sqlite.prepare("SELECT COUNT(*) AS c FROM tasks").get();
     assert.equal(tasks.c, 1);
     const inboxes = db.sqlite.prepare("SELECT COUNT(*) AS c FROM telegram_inbox").get();

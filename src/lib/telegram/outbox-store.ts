@@ -1,4 +1,4 @@
-import { sqlite } from "@/db";
+import { sqlite } from "@/db/context";
 import { getConfig } from "@/lib/config";
 import { nowSql } from "@/lib/time";
 import type { DashboardRow, DashboardChangeOptions } from "./state";

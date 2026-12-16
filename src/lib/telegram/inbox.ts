@@ -1,4 +1,4 @@
-import { sqlite } from "@/db";
+import { sqlite } from "@/db/context";
 import { nowSql } from "@/lib/time";
 
 export type InboxKind = "command" | "callback" | "legacy";

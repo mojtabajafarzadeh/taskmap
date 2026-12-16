@@ -1,12 +1,8 @@
-import { sqlite } from "@/db";
+import { runApiRoute } from "@/lib/api-route";
 
 export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
 
-export async function GET() {
-  try {
-    sqlite.prepare("select 1").get();
-    return Response.json({ ok: true });
-  } catch {
-    return Response.json({ ok: false }, { status: 500 });
-  }
+export async function GET(req: Request) {
+  return runApiRoute("health", req, 0);
 }

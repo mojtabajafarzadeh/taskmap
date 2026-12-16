@@ -1,4 +1,4 @@
-import { db } from "@/db";
+import { db } from "@/db/context";
 import { dashboardMessages } from "@/db/schema";
 import { and, eq } from "drizzle-orm";
 import { nowSql } from "@/lib/time";

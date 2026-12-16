@@ -1,6 +1,6 @@
-import { sqlite } from "@/db";
+import { sqlite } from "@/db/context";
 
-/** تراکنش همگام better-sqlite3؛ همهٔ عملیات DB داخل آن باید sync باشند. */
+/** تراکنش همگام؛ همهٔ عملیات DB داخل آن باید sync باشند. */
 export function runTx<T>(fn: () => T): T {
-  return sqlite.transaction(fn)();
+  return sqlite.transaction(fn);
 }

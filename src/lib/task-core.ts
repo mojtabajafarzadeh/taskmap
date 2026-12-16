@@ -1,4 +1,4 @@
-import { db, sqlite } from "@/db";
+import { db, sqlite } from "@/db/context";
 import { taskCompletions, taskEvents, taskExclusions, tasks } from "@/db/schema";
 import { and, between, eq, gt, gte, isNull, lte, or, sql } from "drizzle-orm";
 import {

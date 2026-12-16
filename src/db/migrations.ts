@@ -1,8 +1,8 @@
-import type Database from "better-sqlite3";
+import type { SqliteDriver } from "./context";
 
-type Migration = { version: number; name: string; up: (sqlite: Database.Database) => void };
+type Migration = { version: number; name: string; up: (sqlite: SqliteDriver) => void };
 
-function hasColumn(sqlite: Database.Database, table: string, column: string) {
+function hasColumn(sqlite: SqliteDriver, table: string, column: string) {
   const rows = sqlite.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
   return rows.some((row) => row.name === column);
 }
@@ -234,7 +234,7 @@ export const LATEST_MIGRATION_VERSION = migrations.reduce(
   0,
 );
 
-export function migrate(sqlite: Database.Database) {
+export function migrate(sqlite: SqliteDriver) {
   sqlite.exec(`
     CREATE TABLE IF NOT EXISTS schema_migrations (
       version INTEGER PRIMARY KEY,
@@ -248,9 +248,8 @@ export function migrate(sqlite: Database.Database) {
   );
   for (const migration of migrations) {
     if (applied.has(migration.version)) continue;
-    sqlite.exec("BEGIN IMMEDIATE");
-    try {
-      // بعد از گرفتن قفل نوشتن دوباره بررسی می‌شود تا دو اتصال هم‌زمان مهاجرت را تکرار نکنند.
+    sqlite.transaction(() => {
+      // بررسی دوباره داخل تراکنش برای Node؛ در DO هم بی‌خطر است.
       const done = sqlite
         .prepare("SELECT 1 AS applied FROM schema_migrations WHERE version = ?")
         .get(migration.version);
@@ -258,10 +257,6 @@ export function migrate(sqlite: Database.Database) {
         migration.up(sqlite);
         sqlite.prepare("INSERT INTO schema_migrations (version) VALUES (?)").run(migration.version);
       }
-      sqlite.exec("COMMIT");
-    } catch (error) {
-      sqlite.exec("ROLLBACK");
-      throw error;
-    }
+    });
   }
 }

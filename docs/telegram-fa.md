@@ -57,6 +57,13 @@
      taskmap
    ```
 
+## حالت Cloudflare Workers
+برای اجرای ربات روی Cloudflare Workers از شاخهٔ `worker` و `wrangler.jsonc` استفاده کنید. کل SQLite و صف پس‌زمینه در یک Durable Object با نام `global` از کلاس `TaskmapStore` است؛ D1، R2 و Containers استفاده نمی‌شوند.
+1. `npx wrangler login` و سپس `npm run cf:deploy`. `TELEGRAM_WEBAPP_URL` در `wrangler.jsonc` باید آدرس HTTPS واقعی (`workers.dev` یا دامنهٔ اختصاصی) باشد.
+2. `npx wrangler secret put TELEGRAM_BOT_TOKEN` و `npx wrangler secret put TELEGRAM_WEBHOOK_SECRET`؛ مقادیر را در گیت نگذارید.
+3. `npm run telegram:setup:cf` برای Webhook و دستورها؛ سپس در BotFather همان آدرس را در Configure Mini App فعال کنید.
+4. در حالت Worker، `GET /api/ready` اتصال SQLite و migrationهای Durable Object را بررسی می‌کند و به heartbeat همیشه‌روشن نیاز ندارد. دادهٔ دائمی در Durable Object است؛ برای پشتیبان‌گیری از export/PITR استفاده کنید. Workers Paid برای تولید پیشنهاد می‌شود و Free محدودیت درخواست و نوشتن روزانه دارد.
+
 ## داده، محدودیت و مهاجرت
 - جدول‌های جدید: `users`، `dashboard_messages`، `telegram_inbox`، `telegram_outbox`، `telegram_sessions`، `task_events`، `task_operations`، `worker_state`؛ ستون `user_id` روی `tasks`.
 - مهاجرت نسخه‌دار `schema_migrations` روی استارت اجرا می‌شود؛ تسک‌های محلی قبلی به کاربر محلی منتقل می‌شوند و ردیف‌های dedup قدیمی به‌عنوان `legacy/done` به صف ورودی می‌روند.

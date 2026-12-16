@@ -1,0 +1,39 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": ["node"],
+    "skipLibCheck": true,
+    "strict": false,
+    "noEmit": true,
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "paths": {
+      "@/*": ["./src/*"]
+    }
+  },
+  "include": [
+    "worker/**/*.ts",
+    "src/db/context.ts",
+    "src/db/do-driver.ts",
+    "src/db/migrations.ts",
+    "src/db/schema.ts",
+    "src/lib/worker-env.ts",
+    "src/lib/operation-types.ts",
+    "src/lib/api-operation.ts",
+    "src/lib/config.ts",
+    "src/lib/dates.ts",
+    "src/lib/auth.ts",
+    "src/lib/http.ts",
+    "src/lib/task-core.ts",
+    "src/lib/task-types.ts",
+    "src/lib/tx.ts",
+    "src/lib/user-core.ts",
+    "src/lib/telegram/**/*.ts",
+    "src/lib/stats.ts",
+    "src/lib/time.ts"
+  ]
+}

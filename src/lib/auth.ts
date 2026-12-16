@@ -144,12 +144,16 @@ export function validateInitData(
   };
 }
 
-export function getInitDataFromRequest(req: Request): string | null {
-  const auth = req.headers.get("authorization");
+export function getInitDataFromHeaders(headers: Record<string, string>) {
+  const auth = headers.authorization;
   if (auth) {
     const match = /^tma\s+(.+)$/i.exec(auth.trim());
     if (match) return match[1].trim();
   }
-  const header = req.headers.get("x-telegram-init-data");
+  const header = headers["x-telegram-init-data"];
   return header ? header.trim() : null;
+}
+
+export function getInitDataFromRequest(req: Request): string | null {
+  return getInitDataFromHeaders(Object.fromEntries(req.headers));
 }

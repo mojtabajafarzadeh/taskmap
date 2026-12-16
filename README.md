@@ -189,6 +189,62 @@ Persian overview, setup checklist and privacy notes:
 available from the **راهنما** button inside the app and from the bot’s
 **📖 راهنمای کامل (Mini App)** button.
 
+## Cloudflare Workers (Telegram bot + Mini App)
+
+The Telegram bot can also run on Cloudflare Workers with one SQLite-backed
+Durable Object (`TaskmapStore`, named `global`) that owns all tasks, sessions,
+dashboard messages, inbox/outbox rows and the background alarm. Local/VPS mode
+still uses `better-sqlite3`; Cloudflare does not use D1 or R2.
+
+1. Install dependencies, run `npx wrangler login`, and create a bot in @BotFather.
+2. Set the Cloudflare secrets (never commit them):
+
+   ```sh
+   npx wrangler secret put TELEGRAM_BOT_TOKEN
+   npx wrangler secret put TELEGRAM_WEBHOOK_SECRET
+   ```
+
+   `TELEGRAM_WEBHOOK_SECRET` must use only `A-Z a-z 0-9 _ -` (1–256 chars, e.g.
+   `openssl rand -hex 32`). Set `TELEGRAM_WEBAPP_URL` in `wrangler.jsonc` to the
+   actual HTTPS `workers.dev` URL or custom domain. For a first deploy, deploy,
+   copy the printed `https://taskmap.<subdomain>.workers.dev` URL into
+   `wrangler.jsonc`, and deploy again. A custom domain is recommended and must
+   be added in Cloudflare. Set `TELEGRAM_BOT_USERNAME` without `@` if you have it.
+3. Deploy the Worker:
+
+   ```sh
+   npm run cf:deploy
+   ```
+
+4. Set the webhook and commands once:
+
+   ```sh
+   npm run telegram:setup:cf
+   # or with shell variables:
+   TASKMAP_MODE=telegram TELEGRAM_BOT_TOKEN=... TELEGRAM_WEBHOOK_SECRET=... \
+     TELEGRAM_WEBAPP_URL=https://... npm run telegram:setup
+   ```
+
+5. In @BotFather: `/mybots` → your bot → **Bot Settings** → **Configure Mini App**
+   → **Enable Mini App**, and use the same HTTPS URL (Bot API 10.2+ requires the
+   same domain).
+
+Local Worker preview uses `.dev.vars` (copy `.dev.vars.example`):
+
+```sh
+cp .dev.vars.example .dev.vars   # fill the values
+npm run cf:preview
+```
+
+`GET /api/ready` checks the Durable Object SQLite and migrations in Worker mode;
+there is no always-on heartbeat requirement. The alarm is only scheduled while
+there is pending inbox/outbox work, queues are bounded, and outgoing edits keep
+the per-chat spacing. Data lives in the Durable Object, not in `data/tasks.db`;
+use Cloudflare Durable Object export/PITR or the dashboard for backups. The
+Workers Paid plan is recommended for production; Free has daily request and
+row-write limits. The Worker does not use Containers because their disk is
+temporary.
+
 ## Quick start (release package)
 
 Download the latest release from
@@ -233,11 +289,14 @@ npm run dev       # start the dev server at http://localhost:3000
 Other scripts:
 
 ```sh
-npm run build     # production build (standalone output)
-npm run start     # run the production build
-npm run typecheck # tsc --noEmit
-npm run test      # node:test (temp SQLite, no real Telegram)
-npm run lint      # eslint .
+npm run build       # production build (Node standalone output)
+npm run start       # run the production build
+npm run typecheck   # tsc for Next and Worker code
+npm run test        # node:test (temp SQLite, no real Telegram)
+npm run lint        # eslint .
+npm run cf:build   # OpenNext Cloudflare build (no deploy)
+npm run cf:preview # local Worker preview with .dev.vars
+npm run cf:deploy  # build and deploy to Cloudflare Workers
 ```
 
 Configuration:

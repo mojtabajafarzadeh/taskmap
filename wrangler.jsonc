@@ -1,0 +1,43 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "taskmap",
+  "main": "worker/index.ts",
+  "compatibility_date": "2025-05-05",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "upload_source_maps": true,
+  "observability": {
+    "enabled": true
+  },
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  "services": [
+    {
+      "binding": "WORKER_SELF_REFERENCE",
+      "service": "taskmap"
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "TASKMAP_STORE",
+        "class_name": "TaskmapStore"
+      }
+    ]
+  },
+  "exports": {
+    "TaskmapStore": {
+      "type": "durable-object",
+      "storage": "sqlite"
+    }
+  },
+  "vars": {
+    "TASKMAP_MODE": "telegram",
+    "TASKMAP_RUNTIME": "worker",
+    "TELEGRAM_DEFAULT_TIMEZONE": "Asia/Tehran",
+    "TELEGRAM_INIT_DATA_MAX_AGE": "300",
+    "TELEGRAM_BOT_USERNAME": "",
+    "TELEGRAM_WEBAPP_URL": "https://taskmap.example.com"
+  }
+}
