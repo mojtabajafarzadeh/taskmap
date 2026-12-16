@@ -706,7 +706,6 @@ export default function TaskManager({ telegramMode = false, botUsername = null }
           <p className="mt-1 text-sm leading-6 text-fg-muted">برای دیدن تسک‌های هر روز، آن را در تقویم انتخاب کن.</p>
         </div>
         <div className="relative flex items-center gap-1.5 sm:gap-2">
-          <PwaInstall />
           <button
             type="button"
             onClick={() => setShowGuide(true)}
@@ -714,9 +713,9 @@ export default function TaskManager({ telegramMode = false, botUsername = null }
             title="راهنما"
             className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-md border border-btn-secondary-border bg-btn-secondary px-2.5 text-sm font-semibold text-fg hover:bg-btn-secondary-hover"
           >
-            <span aria-hidden="true">؟</span>
-            <span className="hidden sm:inline">راهنما</span>
+            <span className="whitespace-nowrap">راهنما</span>
           </button>
+          <PwaInstall />
           <ThemeToggle />
         </div>
         <div className="col-span-2 grid grid-cols-3 gap-2 text-center sm:gap-3">
