@@ -233,7 +233,9 @@ input::placeholder {
   }
 }
 
-@media (min-width: 64rem) and (hover: hover) and (pointer: fine) {
+/* Hover follows the input device, not the window width: every size with a
+   mouse gets the same hover; touch screens never get a stuck hover state. */
+@media (hover: hover) and (pointer: fine) {
   .heat-cell:hover {
     z-index: 10;
     transform: scale(1.25);
