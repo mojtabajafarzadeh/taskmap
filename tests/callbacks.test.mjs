@@ -1,6 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  cbAdd,
+  cbAddCancel,
+  cbAddType,
   cbAskDelete,
   cbCancelDelete,
   cbConfirmDelete,
@@ -51,6 +54,10 @@ test("revisioned callbacks round-trip and stay under 64 bytes", () => {
     [cbHelp(big), { kind: "help", viewEpoch: big }],
     [cbSettings(big), { kind: "settings", viewEpoch: big }],
     [cbRefresh(big), { kind: "refresh", viewEpoch: big }],
+    [cbAdd(big), { kind: "add", viewEpoch: big }],
+    [cbAddType("daily", big), { kind: "addType", taskType: "daily", viewEpoch: big }],
+    [cbAddType("once", big), { kind: "addType", taskType: "once", viewEpoch: big }],
+    [cbAddCancel(big), { kind: "addCancel", viewEpoch: big }],
   ]) {
     assert.ok(data.length <= 64);
     assert.deepEqual(parseCallbackData(data), expected);
@@ -77,6 +84,9 @@ test("legacy and invalid callbacks never become data mutations", () => {
     "t:1:20261215:1:0:9999999999999",
     "p:20261215:0",
     "c:1:20261215:x:0",
+    "at:x:0",
+    "a",
+    "ac",
     "bad",
   ]) {
     assert.equal(parseCallbackData(invalid), null);

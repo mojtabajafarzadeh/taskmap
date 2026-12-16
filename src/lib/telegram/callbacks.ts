@@ -36,6 +36,9 @@ export type CallbackAction =
   | { kind: "settings"; viewEpoch: number }
   | { kind: "refresh"; viewEpoch: number }
   | { kind: "cancelDelete"; date: string; viewEpoch: number }
+  | { kind: "add"; viewEpoch: number }
+  | { kind: "addType"; taskType: "daily" | "once"; viewEpoch: number }
+  | { kind: "addCancel"; viewEpoch: number }
   | { kind: "legacy" };
 
 function fit(data: string) {
@@ -146,6 +149,18 @@ export function cbRefresh(viewEpoch: number) {
 
 export function cbCancelDelete(date: string, viewEpoch: number) {
   return fit(`x:${encodeDate(date)}:${b36(viewEpoch)}`);
+}
+
+export function cbAdd(viewEpoch: number) {
+  return fit(`a:${b36(viewEpoch)}`);
+}
+
+export function cbAddType(taskType: "daily" | "once", viewEpoch: number) {
+  return fit(`at:${taskType === "daily" ? "d" : "o"}:${b36(viewEpoch)}`);
+}
+
+export function cbAddCancel(viewEpoch: number) {
+  return fit(`ac:${b36(viewEpoch)}`);
 }
 
 /** callbackهای قدیمیِ بدون نسخه فقط legacy هستند و مجوز تغییر داده ندارند. */
@@ -260,6 +275,30 @@ export function parseCallbackData(data: unknown): CallbackAction | null {
     if (parts.length !== 2) return null;
     const viewEpoch = parseEpoch(parts[1]);
     return viewEpoch === null ? null : { kind: "refresh", viewEpoch };
+  }
+
+  if (head === "a") {
+    if (parts.length !== 2) return null;
+    const viewEpoch = parseEpoch(parts[1]);
+    return viewEpoch === null ? null : { kind: "add", viewEpoch };
+  }
+
+  if (head === "at") {
+    if (parts.length !== 3) return null;
+    const taskType = parts[1];
+    const viewEpoch = parseEpoch(parts[2]);
+    if ((taskType !== "d" && taskType !== "o") || viewEpoch === null) return null;
+    return {
+      kind: "addType",
+      taskType: taskType === "d" ? "daily" : "once",
+      viewEpoch,
+    };
+  }
+
+  if (head === "ac") {
+    if (parts.length !== 2) return null;
+    const viewEpoch = parseEpoch(parts[1]);
+    return viewEpoch === null ? null : { kind: "addCancel", viewEpoch };
   }
 
   return null;

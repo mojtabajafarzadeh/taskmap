@@ -2,6 +2,9 @@ import { addDays, fa, formatFull, isValidDate, rangeFor, todayKeyIn } from "@/li
 import { getActivitySummaryCore, getTasksForDateCore } from "@/lib/task-core";
 import type { UserRow } from "@/lib/users";
 import {
+  cbAdd,
+  cbAddCancel,
+  cbAddType,
   cbAskDelete,
   cbCancelDelete,
   cbConfirmDelete,
@@ -18,6 +21,7 @@ import {
   dashboardView,
   dateMode,
   parseConfirmData,
+  parsePendingData,
   type DashboardRow,
   type DateMode,
 } from "./state";
@@ -26,6 +30,7 @@ import type { InlineKeyboardButton, InlineKeyboardMarkup } from "./types";
 export type DashboardPayload = {
   text: string;
   replyMarkup: InlineKeyboardMarkup;
+  deleteMessageId?: number;
 };
 
 export const PAGE_SIZE = 8;
@@ -142,8 +147,7 @@ function buildDay(
       },
     ]);
   }
-  const addUrl = webAppUrl({ date, action: "add" });
-  if (addUrl) rows.push([{ text: "➕ تسک جدید", web_app: { url: addUrl } }]);
+  rows.push([{ text: "➕ تسک جدید", callback_data: cbAdd(row.viewEpoch) }]);
 
   if (pageCount > 1) {
     const pageRow: InlineKeyboardButton[] = [];
@@ -203,8 +207,9 @@ function buildHelp(row: DashboardRow, today: string): DashboardPayload {
     "❓ <b>راهنمای تسک‌مپ</b>",
     "• برای تیک زدن یا برگرداندن هر تسک، روی دکمهٔ آن بزن.",
     "• تیک زدن همان «تایید انجام» است.",
+    "• برای افزودن تسک، روی «➕ تسک جدید» بزن، متن آن را بنویس و «روزانه» یا «فقط امروز» را انتخاب کن.",
     "• با 🗑 تسک را حذف کن؛ حذف در همین پیام و با تایید ۵ دقیقه‌ای انجام می‌شود.",
-    "• برای افزودن یا ویرایش عنوان تسک و دیدن تقویم، Mini App را باز کن.",
+    "• برای ویرایش عنوان تسک و دیدن تقویم، Mini App را باز کن.",
     "• در هر صفحه ۸ تسک نمایش داده می‌شود؛ دکمه‌های صفحه قبل/بعد در همین پیام هستند.",
     "• «امروز» با منطقهٔ زمانی حساب تو محاسبه می‌شود.",
     "• این پیام با هر دکمه به‌روز می‌شود و پیام جدیدی فرستاده نمی‌شود.",
@@ -299,9 +304,62 @@ export function createConfirmData(taskId: number, date: string, scope: "today" |
   };
 }
 
+function buildAddTitle(row: DashboardRow, today: string): DashboardPayload {
+  const pending = parsePendingData(row.pendingData);
+  const date = dayForRow(row, today);
+  const lines = [
+    "✍️ <b>افزودن تسک</b>",
+    `📅 روز: ${escapeHtml(formatFull(date).trim())}`,
+    "",
+    "متن تسک را در پیام بعدی بنویسید:",
+  ];
+  if (pending?.notice) lines.push("", `⚠️ ${escapeHtml(pending.notice)}`);
+  const rows: InlineKeyboardButton[][] = [
+    [{ text: "انصراف", callback_data: cbAddCancel(row.viewEpoch) }],
+  ];
+  return {
+    text: lines.join("\n"),
+    replyMarkup: { inline_keyboard: rows },
+    ...(pending?.sourceMessageId ? { deleteMessageId: pending.sourceMessageId } : {}),
+  };
+}
+
+function buildAddType(row: DashboardRow, today: string): DashboardPayload {
+  const pending = parsePendingData(row.pendingData);
+  if (!pending?.title) return buildAddTitle(row, today);
+  const date =
+    pending.date && isValidDate(pending.date) ? pending.date : dayForRow(row, today);
+  const question =
+    date === today
+      ? "این تسک روزانه باشد یا فقط برای امروز؟"
+      : `این تسک روزانه باشد یا فقط برای ${escapeHtml(formatFull(date).trim())}؟`;
+  const lines = [
+    "📝 <b>تسک جدید</b>",
+    `عنوان: «${escapeHtml(pending.title)}»`,
+    "",
+    question,
+  ];
+  if (pending.notice) lines.push("", `⚠️ ${escapeHtml(pending.notice)}`);
+  const onceLabel = date === today ? "📅 فقط امروز" : "📅 فقط این روز";
+  const rows: InlineKeyboardButton[][] = [
+    [
+      { text: "🔁 روزانه", callback_data: cbAddType("daily", row.viewEpoch) },
+      { text: onceLabel, callback_data: cbAddType("once", row.viewEpoch) },
+    ],
+    [{ text: "انصراف", callback_data: cbAddCancel(row.viewEpoch) }],
+  ];
+  return {
+    text: lines.join("\n"),
+    replyMarkup: { inline_keyboard: rows },
+    ...(pending.sourceMessageId ? { deleteMessageId: pending.sourceMessageId } : {}),
+  };
+}
+
 export function buildDashboard(user: UserRow, row: DashboardRow): DashboardPayload {
   const today = todayKeyIn(user.timezone);
   const view = dashboardView(row.view);
+  if (view === "add_title") return buildAddTitle(row, today);
+  if (view === "add_type") return buildAddType(row, today);
   if (view === "confirm_delete") return buildConfirm(user, row, today);
   if (view === "stats") return buildStats(user, row, today);
   if (view === "help") return buildHelp(row, today);

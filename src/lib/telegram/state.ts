@@ -6,7 +6,14 @@ import { enqueueOutboxForDashboard } from "./outbox-store";
 
 export type DashboardRow = typeof dashboardMessages.$inferSelect;
 export type StoredView = "day" | "stats";
-export type DashboardView = "day" | "stats" | "help" | "settings" | "confirm_delete";
+export type DashboardView =
+  | "day"
+  | "stats"
+  | "help"
+  | "settings"
+  | "confirm_delete"
+  | "add_title"
+  | "add_type";
 export type DateMode = "today" | "fixed";
 
 export type ConfirmData = {
@@ -14,6 +21,13 @@ export type ConfirmData = {
   date: string;
   scope: "today" | "all";
   expiresAt: number;
+};
+
+export type PendingData = {
+  title?: string;
+  date?: string;
+  sourceMessageId?: number;
+  notice?: string;
 };
 
 export type DashboardChangeOptions = {
@@ -26,7 +40,14 @@ export function storedView(value: string): StoredView {
 }
 
 export function dashboardView(value: string): DashboardView {
-  if (value === "stats" || value === "help" || value === "settings" || value === "confirm_delete") {
+  if (
+    value === "stats" ||
+    value === "help" ||
+    value === "settings" ||
+    value === "confirm_delete" ||
+    value === "add_title" ||
+    value === "add_type"
+  ) {
     return value;
   }
   return "day";
@@ -61,6 +82,41 @@ export function serializeConfirmData(data: ConfirmData | null) {
     scope: data.scope,
     expiresAt: data.expiresAt,
   });
+}
+
+export function parsePendingData(raw: string | null | undefined): PendingData | null {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const data: PendingData = {};
+    if (typeof parsed.title === "string" && parsed.title) data.title = parsed.title.slice(0, 200);
+    if (typeof parsed.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(parsed.date)) {
+      data.date = parsed.date;
+    }
+    const sourceMessageId = Number(parsed.sourceMessageId);
+    if (Number.isSafeInteger(sourceMessageId) && sourceMessageId > 0) {
+      data.sourceMessageId = sourceMessageId;
+    }
+    if (typeof parsed.notice === "string" && parsed.notice) data.notice = parsed.notice.slice(0, 300);
+    return Object.keys(data).length > 0 ? data : null;
+  } catch {
+    return null;
+  }
+}
+
+export function serializePendingData(data: PendingData | null) {
+  if (!data) return null;
+  const out: Record<string, unknown> = {};
+  if (typeof data.title === "string" && data.title) out.title = data.title.slice(0, 200);
+  if (typeof data.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(data.date)) {
+    out.date = data.date;
+  }
+  const sourceMessageId = Number(data.sourceMessageId);
+  if (Number.isSafeInteger(sourceMessageId) && sourceMessageId > 0) {
+    out.sourceMessageId = sourceMessageId;
+  }
+  if (typeof data.notice === "string" && data.notice) out.notice = data.notice.slice(0, 300);
+  return Object.keys(out).length > 0 ? JSON.stringify(out) : null;
 }
 
 export function getDashboardMessage(userId: number, chatId: number): DashboardRow | null {
@@ -103,6 +159,7 @@ export function createDashboardMessage(
       view: input.view,
       page: 0,
       confirmData: null,
+      pendingData: null,
       viewEpoch: 1,
       desiredRevision: 1,
       publishedRevision: 0,
@@ -127,6 +184,7 @@ export function updateDashboard(
     view?: DashboardView;
     page?: number;
     confirmData?: ConfirmData | null;
+    pendingData?: PendingData | null;
   },
   options: { viewChange?: boolean } & DashboardChangeOptions = {},
 ): DashboardRow {
@@ -141,13 +199,20 @@ export function updateDashboard(
       : nextView === "confirm_delete"
         ? row.confirmData
         : null;
+  const nextPending =
+    changes.pendingData !== undefined
+      ? serializePendingData(changes.pendingData)
+      : nextView === "add_title" || nextView === "add_type"
+        ? row.pendingData
+        : null;
 
   const explicitViewChange =
     nextDate !== row.selectedDate ||
     nextMode !== row.dateMode ||
     nextView !== row.view ||
     nextPage !== row.page ||
-    nextConfirm !== row.confirmData;
+    nextConfirm !== row.confirmData ||
+    nextPending !== row.pendingData;
 
   const viewChange = options.viewChange === true || explicitViewChange;
   const updated = db
@@ -158,6 +223,7 @@ export function updateDashboard(
       view: nextView,
       page: nextPage,
       confirmData: nextConfirm,
+      pendingData: nextPending,
       viewEpoch: viewChange ? row.viewEpoch + 1 : row.viewEpoch,
       desiredRevision: row.desiredRevision + 1,
       updatedAt: now,

@@ -46,6 +46,8 @@ test("fresh database migrates to the latest version with a local user", () => {
         .get(table);
       assert.equal(row?.name, table, `missing table ${table}`);
     }
+    const columns = db.sqlite.prepare("PRAGMA table_info(dashboard_messages)").all();
+    assert.ok(columns.some((column) => column.name === "pending_data"));
     migrate(db.driver);
     const count = db.sqlite.prepare("SELECT COUNT(*) AS c FROM schema_migrations").get();
     assert.equal(count.c, LATEST_MIGRATION_VERSION);

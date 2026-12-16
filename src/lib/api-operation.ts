@@ -153,7 +153,19 @@ function handleMessage(botKey: string, update: TelegramUpdate, message: Telegram
   if (!message.chat || !message.from || message.from.is_bot) return jsonResult({ ok: true });
   if (message.chat.type !== "private") return jsonResult({ ok: true });
   const text = typeof message.text === "string" ? message.text.trim() : "";
-  if (!text.startsWith("/")) return jsonResult({ ok: true });
+  if (!text.startsWith("/")) {
+    if (!text) return jsonResult({ ok: true });
+    const dashboard = getDashboardByChatId(message.chat.id);
+    if (!dashboard || dashboard.view !== "add_title") return jsonResult({ ok: true });
+    enqueueInbox(botKey, update.update_id, message.chat.id, "text", {
+      kind: "text",
+      chatId: message.chat.id,
+      messageId: message.message_id,
+      from: inboxUser(message.from),
+      text,
+    });
+    return jsonResult({ ok: true });
+  }
   const command = text.split(/\s+/, 1)[0].split("@")[0].toLowerCase();
   if (!["/start", "/today", "/help", "/settings"].includes(command)) return jsonResult({ ok: true });
   enqueueInbox(botKey, update.update_id, message.chat.id, "command", {

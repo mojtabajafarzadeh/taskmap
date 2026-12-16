@@ -126,11 +126,15 @@ docker run -d --name taskmap --restart unless-stopped -p 8080:8080 \
 - Inline buttons are revisioned (`view_epoch` and per-task event version): tick a
   task = done / undo (this is the confirmation), delete with an inline confirmation
   that expires after 5 minutes (one day or the whole series), previous/today/next
-  day, stats, refresh, and `web_app` buttons to add a task or open the calendar.
+  day, stats, refresh, `web_app` buttons for the calendar/guide, and an interactive
+  **add task** flow in chat.
 - Day tasks are paginated: 8 tasks per page with previous/next page buttons in the
   same message. Long titles are truncated for display; totals count all tasks.
-- Inline buttons cannot accept text: full task entry and **title editing** happen in
-  the Mini App. The bot also edits the dashboard after Mini App changes.
+- Adding a task in chat: press **➕ تسک جدید**, send the title as the next message
+  (the bot deletes that user message and shows it in the dashboard message), then
+  choose **روزانه** or **فقط امروز**. The dashboard returns to the day view.
+  **Title editing** still happens in the Mini App; the bot also edits the dashboard
+  after Mini App changes.
 - Webhook stores a normalized action in `telegram_inbox` and returns `2xx`; the
   worker applies it at most once per `update_id`. Callback answers are returned in
   the webhook response itself, so the spinner stops without a network call in the

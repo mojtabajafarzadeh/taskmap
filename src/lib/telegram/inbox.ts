@@ -1,7 +1,7 @@
 import { sqlite } from "@/db/context";
 import { nowSql } from "@/lib/time";
 
-export type InboxKind = "command" | "callback" | "legacy";
+export type InboxKind = "command" | "callback" | "legacy" | "text";
 
 export type InboxRow = {
   id: number;

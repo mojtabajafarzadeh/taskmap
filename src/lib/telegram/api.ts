@@ -156,3 +156,10 @@ export async function editMessageText(
     ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
   });
 }
+
+export async function deleteMessage(chatId: number, messageId: number) {
+  return callTelegram<boolean>("deleteMessage", {
+    chat_id: chatId,
+    message_id: messageId,
+  });
+}

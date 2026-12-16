@@ -1,7 +1,12 @@
+import { getConfig } from "@/lib/config";
 import { isValidDate, todayKeyIn } from "@/lib/dates";
 import {
+  createTaskCore,
   deleteTaskCore,
   getTasksForDateCore,
+  InvalidInputError,
+  RateLimitedError,
+  StorageLimitError,
   toggleToCore,
   TaskNotFoundError,
   TaskNotOnDateError,
@@ -11,8 +16,11 @@ import type { CallbackAction } from "./callbacks";
 import { createConfirmData } from "./dashboard";
 import {
   createDashboardMessage,
+  dashboardView,
+  dateMode,
   getDashboardMessage,
   parseConfirmData,
+  parsePendingData,
   updateDashboard,
   type DashboardRow,
 } from "./state";
@@ -45,7 +53,20 @@ export type LegacyPayload = {
   from: InboxUser;
 };
 
-export type InboxPayload = CommandPayload | CallbackPayload | LegacyPayload;
+export type TextPayload = {
+  kind: "text";
+  chatId: number;
+  messageId: number;
+  from: InboxUser;
+  text: string;
+};
+
+export type InboxPayload = CommandPayload | CallbackPayload | TextPayload | LegacyPayload;
+
+function dateForRow(row: DashboardRow, today: string) {
+  if (dateMode(row.dateMode) === "today") return today;
+  return isValidDate(row.selectedDate) ? row.selectedDate : today;
+}
 
 function profileFrom(payload: { chatId: number; from: InboxUser }) {
   return {
@@ -114,7 +135,7 @@ function handleLegacy(payload: LegacyPayload) {
   if (row) {
     updateDashboard(
       row,
-      { view: "help", page: 0, confirmData: null },
+      { view: "help", page: 0, confirmData: null, pendingData: null },
       { viewChange: true },
     );
   } else {
@@ -125,6 +146,39 @@ function handleLegacy(payload: LegacyPayload) {
       { reactivate: true },
     );
   }
+}
+
+function handleText(payload: TextPayload) {
+  const user = getOrCreateTelegramUserCore(profileFrom(payload));
+  const today = todayKeyIn(user.timezone);
+  const row = getDashboardMessage(user.id, payload.chatId);
+  if (!row || dashboardView(row.view) !== "add_title") return;
+
+  const title = payload.text.replace(/\s+/g, " ").trim();
+  if (!title || title.length > 200) {
+    updateDashboard(row, {
+      pendingData: {
+        notice: "متن تسک باید بین ۱ تا ۲۰۰ کاراکتر باشد.",
+        sourceMessageId: payload.messageId,
+      },
+    });
+    return;
+  }
+
+  updateDashboard(
+    row,
+    {
+      view: "add_type",
+      page: 0,
+      confirmData: null,
+      pendingData: {
+        title,
+        date: dateForRow(row, today),
+        sourceMessageId: payload.messageId,
+      },
+    },
+    { viewChange: true },
+  );
 }
 
 function handleCallback(payload: CallbackPayload) {
@@ -152,6 +206,98 @@ function handleCallback(payload: CallbackPayload) {
   if (!viewEpochMatches(row, action.viewEpoch)) {
     // دکمهٔ صفحه/نمای قدیمی اجازهٔ تغییر داده ندارد؛ فقط نمای فعلی تازه می‌شود.
     refreshCurrent(row);
+    return;
+  }
+
+  if (action.kind === "add") {
+    if (dashboardView(row.view) !== "day") {
+      refreshCurrent(row);
+      return;
+    }
+    updateDashboard(
+      row,
+      { view: "add_title", page: 0, confirmData: null, pendingData: null },
+      { viewChange: true },
+    );
+    return;
+  }
+
+  if (action.kind === "addCancel") {
+    updateDashboard(
+      row,
+      { view: "day", page: 0, confirmData: null, pendingData: null },
+      { viewChange: true },
+    );
+    return;
+  }
+
+  if (action.kind === "addType") {
+    if (dashboardView(row.view) !== "add_type") {
+      refreshCurrent(row);
+      return;
+    }
+    const pending = parsePendingData(row.pendingData);
+    if (!pending?.title) {
+      updateDashboard(
+        row,
+        { view: "add_title", page: 0, confirmData: null, pendingData: null },
+        { viewChange: true },
+      );
+      return;
+    }
+    const date = pending.date && isValidDate(pending.date) ? pending.date : dateForRow(row, today);
+    try {
+      createTaskCore(user.id, pending.title, action.taskType, date, user.timezone, {
+        enforceCaps: getConfig().mode === "telegram",
+      });
+    } catch (error) {
+      if (error instanceof RateLimitedError) {
+        updateDashboard(row, {
+          pendingData: {
+            title: pending.title,
+            date,
+            notice: "تعداد ساخت تسک در دقیقه زیاد است؛ کمی بعد دوباره تلاش کن.",
+          },
+        });
+        return;
+      }
+      if (error instanceof StorageLimitError) {
+        updateDashboard(row, {
+          pendingData: {
+            title: pending.title,
+            date,
+            notice: "سقف تعداد تسک‌های حساب پر شده است.",
+          },
+        });
+        return;
+      }
+      if (error instanceof InvalidInputError) {
+        updateDashboard(
+          row,
+          {
+            view: "add_title",
+            page: 0,
+            confirmData: null,
+            pendingData: { notice: error.message },
+          },
+          { viewChange: true },
+        );
+        return;
+      }
+      throw error;
+    }
+    const returnToday = action.taskType === "daily" && date < today;
+    updateDashboard(
+      row,
+      {
+        view: "day",
+        page: 0,
+        confirmData: null,
+        pendingData: null,
+        ...(returnToday ? { selectedDate: today, dateMode: "today" } : {}),
+      },
+      { viewChange: true, resetBackoff: true },
+    );
     return;
   }
 
@@ -310,6 +456,10 @@ function handleCallback(payload: CallbackPayload) {
 export function handleInboxAction(payload: InboxPayload) {
   if (payload.kind === "command") {
     handleCommand(payload);
+    return;
+  }
+  if (payload.kind === "text") {
+    handleText(payload);
     return;
   }
   if (payload.kind === "legacy") {

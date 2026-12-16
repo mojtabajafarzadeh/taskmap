@@ -30,7 +30,7 @@ export type OutboxJob = {
   attempts: number;
   renderedRevision: number;
   desiredRevision: number;
-  payload: { text: string; replyMarkup: unknown };
+  payload: { text: string; replyMarkup: unknown; deleteMessageId?: number };
 };
 
 export const MAX_OUTBOX_ATTEMPTS = 8;
@@ -202,7 +202,7 @@ export function getDueOutboxRows(limit = 12): OutboxRow[] {
 export function leaseOutboxJob(
   outboxId: number,
   build: (dashboard: DashboardRow) => {
-    payload: { text: string; replyMarkup: unknown };
+    payload: { text: string; replyMarkup: unknown; deleteMessageId?: number };
     renderedRevision: number;
   } | null,
 ): OutboxJob | null {
@@ -228,6 +228,7 @@ export function leaseOutboxJob(
         view: string;
         page: number;
         confirm_data: string | null;
+        pending_data: string | null;
         view_epoch: number;
         desired_revision: number;
         published_revision: number;
@@ -254,6 +255,7 @@ export function leaseOutboxJob(
     view: dashboard.view,
     page: dashboard.page,
     confirmData: dashboard.confirm_data,
+    pendingData: dashboard.pending_data,
     viewEpoch: dashboard.view_epoch,
     desiredRevision: dashboard.desired_revision,
     publishedRevision: dashboard.published_revision,

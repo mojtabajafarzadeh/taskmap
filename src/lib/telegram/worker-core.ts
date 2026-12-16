@@ -3,6 +3,7 @@ import { nowSql, sqlAfter } from "@/lib/time";
 import { runTx } from "@/lib/tx";
 import { getUserByIdCore } from "@/lib/user-core";
 import {
+  deleteMessage,
   editMessageText,
   isChatUnavailableError,
   sendMessage,
@@ -204,6 +205,14 @@ function handleEditFailure(job: OutboxJob, error: unknown) {
 
 async function runOutboxJob(job: OutboxJob) {
   const markup = job.payload.replyMarkup as Parameters<typeof sendMessage>[2];
+  if (job.payload.deleteMessageId) {
+    try {
+      await deleteMessage(job.chatId, job.payload.deleteMessageId);
+    } catch (error) {
+      // پیام کاربر ممکن است قبلاً پاک شده یا قدیمی‌تر از ۴۸ ساعت باشد.
+      console.warn("[telegram] delete input message failed:", sanitizeError(error));
+    }
+  }
   if (job.kind === "create") {
     try {
       const sent = await sendMessage(job.chatId, job.payload.text, markup);

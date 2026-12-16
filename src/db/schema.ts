@@ -86,6 +86,7 @@ export const dashboardMessages = sqliteTable(
     view: text("view").notNull().default("day"),
     page: integer("page").notNull().default(0),
     confirmData: text("confirm_data"),
+    pendingData: text("pending_data"),
     viewEpoch: integer("view_epoch").notNull().default(0),
     desiredRevision: integer("desired_revision").notNull().default(0),
     publishedRevision: integer("published_revision").notNull().default(0),

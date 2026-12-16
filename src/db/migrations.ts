@@ -227,6 +227,15 @@ const migrations: Migration[] = [
       }
     },
   },
+  {
+    version: 4,
+    name: "telegram-chat-add-task",
+    up(sqlite) {
+      if (!hasColumn(sqlite, "dashboard_messages", "pending_data")) {
+        sqlite.exec("ALTER TABLE dashboard_messages ADD COLUMN pending_data TEXT");
+      }
+    },
+  },
 ];
 
 export const LATEST_MIGRATION_VERSION = migrations.reduce(
