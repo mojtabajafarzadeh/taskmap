@@ -56,13 +56,19 @@ export class TaskmapStore extends DurableObject<Env> {
 
   async execute(kind: string, input: OperationInput): Promise<OperationResult> {
     this.beat();
+    let result: OperationResult;
     try {
-      return runApiOperation(kind, input);
+      result = runApiOperation(kind, input);
     } finally {
-      this.scheduleNextAlarm().catch((error) =>
-        console.error("[telegram] alarm scheduling failed:", sanitizeError(error)),
-      );
+      // The DO RPC can finish as soon as this method resolves; await the alarm
+      // write so Cloudflare does not discard it with the request.
+      try {
+        await this.scheduleNextAlarm();
+      } catch (error) {
+        console.error("[telegram] alarm scheduling failed:", sanitizeError(error));
+      }
     }
+    return result;
   }
 
   async alarm() {
