@@ -16,7 +16,7 @@
     "cf:types": "node scripts/worker-cli.mjs types",
     "cf:smoke": "node --env-file=.dev.vars scripts/worker-smoke.mjs",
     "telegram:setup": "node scripts/telegram-setup.mjs",
-    "telegram:setup:cf": "node --env-file=.dev.vars scripts/telegram-setup.mjs --cf"
+    "telegram:setup:cf": "node --env-file-if-exists=.dev.vars scripts/telegram-setup.mjs --cf"
   },
   "dependencies": {
     "better-sqlite3": "^13.2.0",
