@@ -1,4 +1,5 @@
 import { getConfig } from "@/lib/config";
+import { hasDatabaseContext } from "@/db/context";
 import {
   processInboxForRuntime,
   processOutboxBatchForRuntime,
@@ -23,13 +24,13 @@ function runtimeOf(worker: WorkerGlobal): TelegramWorkerRuntime {
 
 function processInbox() {
   const worker = globalForWorker.__taskmapTelegramWorker;
-  if (!worker) return;
+  if (!worker || !hasDatabaseContext()) return;
   processInboxForRuntime(runtimeOf(worker));
 }
 
 async function processOutboxBatch() {
   const worker = globalForWorker.__taskmapTelegramWorker;
-  if (!worker) return;
+  if (!worker || !hasDatabaseContext()) return;
   await processOutboxBatchForRuntime(runtimeOf(worker));
 }
 
@@ -60,6 +61,7 @@ export function startTelegramWorker() {
     inboxTimer: setInterval(processInbox, 500),
     outboxTimer: setInterval(() => void processOutboxBatch(), 1000),
     heartbeatTimer: setInterval(() => {
+      if (!hasDatabaseContext()) return;
       try {
         updateHeartbeat(config.botKey, runtimeOf(worker));
       } catch (error) {
@@ -68,10 +70,12 @@ export function startTelegramWorker() {
     }, 5000),
   };
   globalForWorker.__taskmapTelegramWorker = worker;
-  try {
-    updateHeartbeat(config.botKey, runtimeOf(worker));
-  } catch (error) {
-    console.error("[telegram] heartbeat failed:", sanitizeError(error));
+  if (hasDatabaseContext()) {
+    try {
+      updateHeartbeat(config.botKey, runtimeOf(worker));
+    } catch (error) {
+      console.error("[telegram] heartbeat failed:", sanitizeError(error));
+    }
   }
   wakeTelegramWorker();
   console.log("[telegram] worker started:", workerId);

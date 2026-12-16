@@ -33,6 +33,10 @@ export function getDatabaseRuntime(): DatabaseRuntime {
   return requireActive().runtime;
 }
 
+export function hasDatabaseContext() {
+  return active !== null;
+}
+
 export function getSqlite(): SqliteDriver {
   return requireActive().driver;
 }
