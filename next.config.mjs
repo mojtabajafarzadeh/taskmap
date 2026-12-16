@@ -8,13 +8,14 @@ const nextConfig = {
   // better-sqlite3 is a native module loaded at runtime; keep it external
   // only in Node builds so it never enters the Workers bundle.
   serverExternalPackages: workerBuild ? [] : ["better-sqlite3"],
-  webpack(config) {
+  webpack(config, { isServer, nextRuntime }) {
+    const nodeServerBuild = isServer && !workerBuild && nextRuntime !== "edge";
     config.resolve = config.resolve || {};
     config.resolve.alias = {
       ...(config.resolve.alias || {}),
-      ...(workerBuild
-        ? { "@/db/node": path.resolve(process.cwd(), "src/db/node-stub.ts") }
-        : {}),
+      ...(nodeServerBuild
+        ? {}
+        : { "@/db/node": path.resolve(process.cwd(), "src/db/node-stub.ts") }),
     };
     // Next's CSS minimizer is added as a function in optimization.minimizer
     // and pulls in cssnano-simple -> caniuse-lite at build time. Drop it so
