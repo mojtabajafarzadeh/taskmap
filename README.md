@@ -121,8 +121,9 @@ docker run -d --name taskmap --restart unless-stopped -p 8080:8080 \
 
 - Commands: `/start`, `/today`, `/help`, `/settings`.
 - The bot keeps **one dashboard message** per chat and edits it with
-  `editMessageText` (not `editMessageReplyMarkup`); `/start` edits the existing
-  message instead of sending a new one.
+  `editMessageText` (not `editMessageReplyMarkup`). `/start` deletes the user's
+  `/start` message and the previous dashboard message, then sends a fresh
+  dashboard message; other commands and button clicks edit the existing message.
 - Inline buttons are revisioned (`view_epoch` and per-task event version): tick a
   task = done / undo (this is the confirmation), delete with an inline confirmation
   that expires after 5 minutes (one day or the whole series), previous/today/next

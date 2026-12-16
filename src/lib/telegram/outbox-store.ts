@@ -30,7 +30,7 @@ export type OutboxJob = {
   attempts: number;
   renderedRevision: number;
   desiredRevision: number;
-  payload: { text: string; replyMarkup: unknown; deleteMessageId?: number };
+  payload: { text: string; replyMarkup: unknown; deleteMessageIds?: number[] };
 };
 
 export const MAX_OUTBOX_ATTEMPTS = 8;
@@ -202,7 +202,7 @@ export function getDueOutboxRows(limit = 12): OutboxRow[] {
 export function leaseOutboxJob(
   outboxId: number,
   build: (dashboard: DashboardRow) => {
-    payload: { text: string; replyMarkup: unknown; deleteMessageId?: number };
+    payload: { text: string; replyMarkup: unknown; deleteMessageIds?: number[] };
     renderedRevision: number;
   } | null,
 ): OutboxJob | null {
@@ -316,6 +316,25 @@ export function completeOutboxEdit(job: OutboxJob) {
        WHERE id = ?`,
     )
     .run(job.renderedRevision, job.renderedRevision, now, job.dashboardId);
+  clearPendingDeletes(job.dashboardId);
+}
+
+function clearPendingDeletes(dashboardId: number) {
+  const row = sqlite
+    .prepare("SELECT message_id, pending_data FROM dashboard_messages WHERE id = ?")
+    .get(dashboardId) as { message_id: number | null; pending_data: string | null } | undefined;
+  if (!row || row.message_id === null || !row.pending_data) return;
+  try {
+    const parsed = JSON.parse(row.pending_data) as Record<string, unknown>;
+    delete parsed.sourceMessageId;
+    delete parsed.deleteMessageIds;
+    const next = Object.keys(parsed).length > 0 ? JSON.stringify(parsed) : null;
+    sqlite
+      .prepare("UPDATE dashboard_messages SET pending_data = ? WHERE id = ?")
+      .run(next, dashboardId);
+  } catch {
+    // pending_data نامعتبر را دست نمی‌زنیم.
+  }
 }
 
 export function completeOutboxCreate(job: OutboxJob, messageId: number) {
@@ -338,6 +357,7 @@ export function completeOutboxCreate(job: OutboxJob, messageId: number) {
        WHERE id = ?`,
     )
     .run(messageId, job.renderedRevision, job.renderedRevision, now, job.dashboardId);
+  clearPendingDeletes(job.dashboardId);
 }
 
 /** پیام قابل ویرایش نیست: شناسه پاک می‌شود و ارسال تازه در تلاش بعدی انجام می‌شود. */

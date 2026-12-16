@@ -24,13 +24,14 @@ import {
   parsePendingData,
   type DashboardRow,
   type DateMode,
+  type PendingData,
 } from "./state";
 import type { InlineKeyboardButton, InlineKeyboardMarkup } from "./types";
 
 export type DashboardPayload = {
   text: string;
   replyMarkup: InlineKeyboardMarkup;
-  deleteMessageId?: number;
+  deleteMessageIds?: number[];
 };
 
 export const PAGE_SIZE = 8;
@@ -91,6 +92,13 @@ function topLinks(row: DashboardRow, date: string): InlineKeyboardButton[][] {
   return rows;
 }
 
+function pendingDeleteIds(pending: PendingData | null) {
+  if (!pending) return [];
+  const ids = [...(pending.deleteMessageIds ?? [])];
+  if (pending.sourceMessageId) ids.push(pending.sourceMessageId);
+  return Array.from(new Set(ids));
+}
+
 function buildDay(
   user: UserRow,
   row: DashboardRow,
@@ -98,6 +106,8 @@ function buildDay(
   notice?: string,
 ): DashboardPayload {
   const date = dayForRow(row, today);
+  const pending = parsePendingData(row.pendingData);
+  const deleteMessageIds = pendingDeleteIds(pending);
   const tasks = getTasksForDateCore(user.id, date);
   const pageCount = tasks.length === 0 ? 1 : Math.ceil(tasks.length / PAGE_SIZE);
   const page = tasks.length === 0 ? 0 : Math.max(0, Math.min(row.page, pageCount - 1));
@@ -179,7 +189,11 @@ function buildDay(
   ]);
   rows.push(...topLinks(row, date));
 
-  return { text: lines.join("\n"), replyMarkup: { inline_keyboard: rows } };
+  return {
+    text: lines.join("\n"),
+    replyMarkup: { inline_keyboard: rows },
+    ...(deleteMessageIds.length > 0 ? { deleteMessageIds } : {}),
+  };
 }
 
 function buildStats(user: UserRow, row: DashboardRow, today: string): DashboardPayload {
@@ -307,6 +321,7 @@ export function createConfirmData(taskId: number, date: string, scope: "today" |
 function buildAddTitle(row: DashboardRow, today: string): DashboardPayload {
   const pending = parsePendingData(row.pendingData);
   const date = dayForRow(row, today);
+  const deleteMessageIds = pendingDeleteIds(pending);
   const lines = [
     "✍️ <b>افزودن تسک</b>",
     `📅 روز: ${escapeHtml(formatFull(date).trim())}`,
@@ -320,13 +335,14 @@ function buildAddTitle(row: DashboardRow, today: string): DashboardPayload {
   return {
     text: lines.join("\n"),
     replyMarkup: { inline_keyboard: rows },
-    ...(pending?.sourceMessageId ? { deleteMessageId: pending.sourceMessageId } : {}),
+    ...(deleteMessageIds.length > 0 ? { deleteMessageIds } : {}),
   };
 }
 
 function buildAddType(row: DashboardRow, today: string): DashboardPayload {
   const pending = parsePendingData(row.pendingData);
   if (!pending?.title) return buildAddTitle(row, today);
+  const deleteMessageIds = pendingDeleteIds(pending);
   const date =
     pending.date && isValidDate(pending.date) ? pending.date : dayForRow(row, today);
   const question =
@@ -351,7 +367,7 @@ function buildAddType(row: DashboardRow, today: string): DashboardPayload {
   return {
     text: lines.join("\n"),
     replyMarkup: { inline_keyboard: rows },
-    ...(pending.sourceMessageId ? { deleteMessageId: pending.sourceMessageId } : {}),
+    ...(deleteMessageIds.length > 0 ? { deleteMessageIds } : {}),
   };
 }
 

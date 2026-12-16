@@ -172,6 +172,7 @@ function handleMessage(botKey: string, update: TelegramUpdate, message: Telegram
     kind: "command",
     command,
     chatId: message.chat.id,
+    messageId: message.message_id,
     from: inboxUser(message.from),
   });
   return jsonResult({ ok: true });

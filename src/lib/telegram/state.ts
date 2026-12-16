@@ -27,6 +27,7 @@ export type PendingData = {
   title?: string;
   date?: string;
   sourceMessageId?: number;
+  deleteMessageIds?: number[];
   notice?: string;
 };
 
@@ -97,6 +98,13 @@ export function parsePendingData(raw: string | null | undefined): PendingData | 
     if (Number.isSafeInteger(sourceMessageId) && sourceMessageId > 0) {
       data.sourceMessageId = sourceMessageId;
     }
+    if (Array.isArray(parsed.deleteMessageIds)) {
+      const ids = parsed.deleteMessageIds
+        .map((id) => Number(id))
+        .filter((id) => Number.isSafeInteger(id) && id > 0)
+        .slice(0, 8);
+      if (ids.length > 0) data.deleteMessageIds = ids;
+    }
     if (typeof parsed.notice === "string" && parsed.notice) data.notice = parsed.notice.slice(0, 300);
     return Object.keys(data).length > 0 ? data : null;
   } catch {
@@ -114,6 +122,13 @@ export function serializePendingData(data: PendingData | null) {
   const sourceMessageId = Number(data.sourceMessageId);
   if (Number.isSafeInteger(sourceMessageId) && sourceMessageId > 0) {
     out.sourceMessageId = sourceMessageId;
+  }
+  if (Array.isArray(data.deleteMessageIds)) {
+    const ids = data.deleteMessageIds
+      .map((id) => Number(id))
+      .filter((id) => Number.isSafeInteger(id) && id > 0)
+      .slice(0, 8);
+    if (ids.length > 0) out.deleteMessageIds = ids;
   }
   if (typeof data.notice === "string" && data.notice) out.notice = data.notice.slice(0, 300);
   return Object.keys(out).length > 0 ? JSON.stringify(out) : null;
@@ -144,7 +159,12 @@ export function getDashboardMessagesForUser(userId: number): DashboardRow[] {
 export function createDashboardMessage(
   userId: number,
   chatId: number,
-  input: { selectedDate: string; dateMode: DateMode; view: DashboardView },
+  input: {
+    selectedDate: string;
+    dateMode: DateMode;
+    view: DashboardView;
+    pendingData?: PendingData | null;
+  },
   options: DashboardChangeOptions = {},
 ): DashboardRow {
   const now = nowSql();
@@ -159,7 +179,7 @@ export function createDashboardMessage(
       view: input.view,
       page: 0,
       confirmData: null,
-      pendingData: null,
+      pendingData: serializePendingData(input.pendingData ?? null),
       viewEpoch: 1,
       desiredRevision: 1,
       publishedRevision: 0,
@@ -168,7 +188,7 @@ export function createDashboardMessage(
     .returning()
     .get();
   if (!row) throw new Error("failed to create dashboard message");
-  enqueueOutboxForDashboard(row, { reactivate: true, resetBackoff: true });
+  enqueueOutboxForDashboard(row, { reactivate: true, resetBackoff: true, ...options });
   return row;
 }
 
@@ -248,4 +268,37 @@ export function deleteDashboardMessage(userId: number, chatId: number) {
   db.delete(dashboardMessages)
     .where(and(eq(dashboardMessages.userId, userId), eq(dashboardMessages.chatId, chatId)))
     .run();
+}
+
+/** منوی قبلی از تلگرام حذف می‌شود و یک پیام تازه با همان وضعیت روز ساخته می‌شود. */
+export function resetDashboardMessage(
+  row: DashboardRow,
+  input: {
+    selectedDate: string;
+    dateMode: DateMode;
+    pendingData?: PendingData | null;
+  },
+  options: DashboardChangeOptions = {},
+): DashboardRow {
+  const now = nowSql();
+  const updated = db
+    .update(dashboardMessages)
+    .set({
+      messageId: null,
+      selectedDate: input.selectedDate,
+      dateMode: input.dateMode,
+      view: "day",
+      page: 0,
+      confirmData: null,
+      pendingData: serializePendingData(input.pendingData ?? null),
+      viewEpoch: row.viewEpoch + 1,
+      desiredRevision: row.desiredRevision + 1,
+      updatedAt: now,
+    })
+    .where(eq(dashboardMessages.id, row.id))
+    .returning()
+    .get();
+  if (!updated) throw new Error("dashboard reset failed");
+  enqueueOutboxForDashboard(updated, { reactivate: true, resetBackoff: true, ...options });
+  return updated;
 }

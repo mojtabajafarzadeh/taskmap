@@ -21,8 +21,10 @@ import {
   getDashboardMessage,
   parseConfirmData,
   parsePendingData,
+  resetDashboardMessage,
   updateDashboard,
   type DashboardRow,
+  type PendingData,
 } from "./state";
 
 export type InboxUser = {
@@ -35,6 +37,7 @@ export type CommandPayload = {
   kind: "command";
   command: string;
   chatId: number;
+  messageId?: number;
   from: InboxUser;
 };
 
@@ -91,7 +94,42 @@ function handleCommand(payload: CommandPayload) {
   const today = todayKeyIn(user.timezone);
   const row = getDashboardMessage(user.id, payload.chatId);
 
-  if (payload.command === "/start" || payload.command === "/today") {
+  if (payload.command === "/start") {
+    const existing = row ? parsePendingData(row.pendingData) : null;
+    const deleteIds = [
+      ...(existing?.deleteMessageIds ?? []),
+      ...(existing?.sourceMessageId ? [existing.sourceMessageId] : []),
+      ...(row?.messageId ? [row.messageId] : []),
+      ...(typeof payload.messageId === "number" && payload.messageId > 0
+        ? [payload.messageId]
+        : []),
+    ];
+    const uniqueIds = Array.from(new Set(deleteIds));
+    const pendingData: PendingData | null =
+      uniqueIds.length > 0 ? { deleteMessageIds: uniqueIds } : null;
+    if (row) {
+      resetDashboardMessage(row, {
+        selectedDate: today,
+        dateMode: "today",
+        pendingData,
+      });
+    } else {
+      createDashboardMessage(
+        user.id,
+        payload.chatId,
+        {
+          selectedDate: today,
+          dateMode: "today",
+          view: "day",
+          pendingData,
+        },
+        { reactivate: true, resetBackoff: true },
+      );
+    }
+    return;
+  }
+
+  if (payload.command === "/today") {
     if (row) {
       updateDashboard(
         row,

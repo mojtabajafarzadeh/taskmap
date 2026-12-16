@@ -205,11 +205,11 @@ function handleEditFailure(job: OutboxJob, error: unknown) {
 
 async function runOutboxJob(job: OutboxJob) {
   const markup = job.payload.replyMarkup as Parameters<typeof sendMessage>[2];
-  if (job.payload.deleteMessageId) {
+  for (const messageId of job.payload.deleteMessageIds ?? []) {
     try {
-      await deleteMessage(job.chatId, job.payload.deleteMessageId);
+      await deleteMessage(job.chatId, messageId);
     } catch (error) {
-      // پیام کاربر ممکن است قبلاً پاک شده یا قدیمی‌تر از ۴۸ ساعت باشد.
+      // پیام ممکن است قبلاً پاک شده یا قدیمی‌تر از ۴۸ ساعت باشد.
       console.warn("[telegram] delete input message failed:", sanitizeError(error));
     }
   }
