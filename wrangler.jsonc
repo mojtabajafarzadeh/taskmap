@@ -38,6 +38,6 @@
     "TELEGRAM_DEFAULT_TIMEZONE": "Asia/Tehran",
     "TELEGRAM_INIT_DATA_MAX_AGE": "300",
     "TELEGRAM_BOT_USERNAME": "",
-    "TELEGRAM_WEBAPP_URL": "https://taskmap.example.com"
+    "TELEGRAM_WEBAPP_URL": "https://taskmap.mojtabagafarzade9.workers.dev"
   }
 }

@@ -1,13 +1,37 @@
 import "dotenv/config";
+import { readFileSync } from "node:fs";
+
+const cfSetup = process.argv.includes("--cf");
+
+function readWranglerVars() {
+  try {
+    const raw = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8");
+    const parsed = JSON.parse(raw);
+    return parsed.vars && typeof parsed.vars === "object" ? parsed.vars : {};
+  } catch {
+    return {};
+  }
+}
+
+const cfVars = cfSetup ? readWranglerVars() : {};
+function setting(name) {
+  // For `telegram:setup:cf`, public values come from wrangler.jsonc only;
+  // `.dev.vars` supplies the bot token and webhook secret.
+  if (cfSetup) {
+    const cfValue = cfVars[name];
+    return typeof cfValue === "string" ? cfValue.trim() : "";
+  }
+  return process.env[name]?.trim() ?? "";
+}
 
 const apiBase = (process.env.TELEGRAM_API_BASE ?? "https://api.telegram.org").replace(/\/+$/, "");
 const token = process.env.TELEGRAM_BOT_TOKEN?.trim();
 const secret = process.env.TELEGRAM_WEBHOOK_SECRET?.trim();
-const webAppUrlRaw = process.env.TELEGRAM_WEBAPP_URL?.trim();
-const webhookUrlRaw = process.env.TELEGRAM_WEBHOOK_URL?.trim();
-const mode = process.env.TASKMAP_MODE?.trim();
+const webAppUrlRaw = setting("TELEGRAM_WEBAPP_URL");
+const webhookUrlRaw = setting("TELEGRAM_WEBHOOK_URL");
+const mode = setting("TASKMAP_MODE");
 const testEnvironment = process.env.TELEGRAM_TEST_ENV === "1";
-const expectedBotUsername = (process.env.TELEGRAM_BOT_USERNAME?.trim() ?? "").replace(/^@/, "");
+const expectedBotUsername = setting("TELEGRAM_BOT_USERNAME").replace(/^@/, "");
 
 function fail(message) {
   console.error(`Error: ${message}`);
