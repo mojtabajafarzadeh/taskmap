@@ -873,7 +873,7 @@ export default function TaskManager({ telegramMode = false, botUsername = null }
       <section id="activity-section" className="min-w-0 scroll-mt-4 rounded-md border border-border bg-surface p-3 sm:p-4">
         <div className="mb-2 flex flex-col gap-2 sm:mb-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3">
           <h2 className="text-sm font-semibold text-fg">نمای کلی فعالیت‌ها</h2>
-          <div className="flex flex-wrap items-center gap-2 lg:flex-nowrap lg:flex-row-reverse">
+          <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap sm:flex-row-reverse">
             <div
               role="group"
               aria-label="مبنای شدت رنگ"
@@ -908,8 +908,8 @@ export default function TaskManager({ telegramMode = false, botUsername = null }
               aria-hidden={intensityMode !== "fixed" ? true : undefined}
               inert={intensityMode !== "fixed" ? true : undefined}
               className={`min-w-0 justify-end ${
-                intensityMode === "fixed" ? "flex" : "hidden lg:flex"
-              } lg:w-[14rem] ${
+                intensityMode === "fixed" ? "flex" : "hidden sm:flex"
+              } sm:w-[13rem] ${
                 intensityMode === "fixed" ? "" : "pointer-events-none"
               }`}
             >
