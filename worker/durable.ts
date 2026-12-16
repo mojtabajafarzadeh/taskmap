@@ -2,16 +2,13 @@
 import { DurableObject } from "cloudflare:workers";
 import { sqlite } from "../src/db/context";
 import { openDurableDatabase, type DurableObjectStorage } from "../src/db/do-driver";
-import { getConfig } from "../src/lib/config";
 import { runApiOperation } from "../src/lib/api-operation";
 import type { OperationInput, OperationResult } from "../src/lib/operation-types";
 import { exposeWorkerEnv } from "../src/lib/worker-env";
 import {
-  getReadyConfig,
   processInboxForRuntime,
   processOutboxBatchForRuntime,
   sanitizeError,
-  updateHeartbeat,
   type TelegramWorkerRuntime,
 } from "../src/lib/telegram/worker-core";
 import { MAX_OUTBOX_ATTEMPTS, recoverExpiredOutbox } from "../src/lib/telegram/outbox-store";
@@ -39,23 +36,10 @@ export class TaskmapStore extends DurableObject<Env> {
     exposeWorkerEnv(env);
     ctx.blockConcurrencyWhile(async () => {
       openDurableDatabase(ctx.storage as DurableObjectStorage);
-      this.beat();
     });
   }
 
-  private beat() {
-    try {
-      const config = getReadyConfig();
-      if (config.mode === "telegram" && !config.error) {
-        updateHeartbeat(config.botKey, this.runtime);
-      }
-    } catch (error) {
-      console.error("[telegram] heartbeat failed:", sanitizeError(error));
-    }
-  }
-
   async execute(kind: string, input: OperationInput): Promise<OperationResult> {
-    this.beat();
     let result: OperationResult;
     try {
       result = runApiOperation(kind, input);
@@ -74,7 +58,6 @@ export class TaskmapStore extends DurableObject<Env> {
   async alarm() {
     if (this.alarmRunning) return;
     this.alarmRunning = true;
-    this.beat();
     try {
       const due = sqlite
         .prepare(
@@ -93,7 +76,6 @@ export class TaskmapStore extends DurableObject<Env> {
       console.error("[telegram] alarm failed:", sanitizeError(error));
     } finally {
       this.alarmRunning = false;
-      this.beat();
       await this.scheduleNextAlarm().catch((error) =>
         console.error("[telegram] alarm scheduling failed:", sanitizeError(error)),
       );
@@ -125,9 +107,14 @@ export class TaskmapStore extends DurableObject<Env> {
 
       const outbox = sqlite
         .prepare(
-          `SELECT chat_id, next_attempt_at, attempts FROM telegram_outbox
-           WHERE status = 'ready' AND (next_attempt_at IS NOT NULL OR attempts < ?)
-           ORDER BY COALESCE(next_attempt_at, '') ASC LIMIT 8`,
+          `SELECT o.chat_id, o.next_attempt_at, o.attempts
+           FROM telegram_outbox o
+           JOIN dashboard_messages d ON d.id = o.dashboard_id
+           WHERE o.status = 'ready'
+             AND d.published_revision < d.desired_revision
+             AND (o.next_attempt_at IS NOT NULL OR o.attempts < ?)
+           ORDER BY COALESCE(o.next_attempt_at, '') ASC, o.id ASC
+           LIMIT 8`,
         )
         .all(MAX_OUTBOX_ATTEMPTS) as { chat_id: number; next_attempt_at: string | null; attempts: number }[];
       for (const row of outbox) {
@@ -148,8 +135,11 @@ export class TaskmapStore extends DurableObject<Env> {
       consider(now + 5000);
     }
 
+    const currentRaw = await this.ctx.storage.getAlarm();
+    const current = typeof currentRaw === "number" ? currentRaw : null;
+
     if (next === null) {
-      await this.ctx.storage.deleteAlarm();
+      if (current !== null) await this.ctx.storage.deleteAlarm();
       return;
     }
     if (next <= now) {
@@ -157,6 +147,8 @@ export class TaskmapStore extends DurableObject<Env> {
       const recentWork = this.runtime.lastChatAttemptAt.size > 0;
       next = now + (recentWork ? 100 : 0);
     }
-    await this.ctx.storage.setAlarm(new Date(next));
+    if (current === null || next < current) {
+      await this.ctx.storage.setAlarm(new Date(next));
+    }
   }
 }

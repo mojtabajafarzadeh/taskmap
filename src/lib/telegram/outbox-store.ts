@@ -189,10 +189,12 @@ export function getDueOutboxRows(limit = 12): OutboxRow[] {
   const now = nowSql();
   return sqlite
     .prepare(
-      `SELECT * FROM telegram_outbox
-       WHERE bot_key = ? AND status = 'ready'
-         AND ((next_attempt_at IS NULL AND attempts < ?) OR (next_attempt_at IS NOT NULL AND next_attempt_at <= ?))
-       ORDER BY COALESCE(next_attempt_at, '') ASC, id ASC
+      `SELECT o.* FROM telegram_outbox o
+       JOIN dashboard_messages d ON d.id = o.dashboard_id
+       WHERE o.bot_key = ? AND o.status = 'ready'
+         AND d.published_revision < d.desired_revision
+         AND ((o.next_attempt_at IS NULL AND o.attempts < ?) OR (o.next_attempt_at IS NOT NULL AND o.next_attempt_at <= ?))
+       ORDER BY COALESCE(o.next_attempt_at, '') ASC, o.id ASC
        LIMIT ?`,
     )
     .all(botKey, MAX_OUTBOX_ATTEMPTS, now, limit) as OutboxRow[];

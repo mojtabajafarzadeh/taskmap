@@ -244,12 +244,19 @@ export const LATEST_MIGRATION_VERSION = migrations.reduce(
 );
 
 export function migrate(sqlite: SqliteDriver) {
-  sqlite.exec(`
-    CREATE TABLE IF NOT EXISTS schema_migrations (
-      version INTEGER PRIMARY KEY,
-      applied_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP)
-    );
-  `);
+  const migrationsTable = sqlite
+    .prepare(
+      "SELECT 1 AS present FROM sqlite_master WHERE type = 'table' AND name = 'schema_migrations' LIMIT 1",
+    )
+    .get();
+  if (!migrationsTable) {
+    sqlite.exec(`
+      CREATE TABLE IF NOT EXISTS schema_migrations (
+        version INTEGER PRIMARY KEY,
+        applied_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP)
+      );
+    `);
+  }
   const applied = new Set(
     (sqlite.prepare("SELECT version FROM schema_migrations").all() as { version: number }[]).map(
       (row) => row.version,
