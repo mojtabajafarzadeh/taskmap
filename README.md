@@ -293,8 +293,8 @@ GitHub Actions builds both packages and publishes them on a new Release tagged
 builds and publishes that tag:
 
 ```sh
-git tag -a v0.3.0 -m "v0.3.0"
-git push origin v0.3.0
+git tag -a v0.3.1 -m "v0.3.1"
+git push origin v0.3.1
 ```
 
 Assets produced per release: `taskmap-windows-x64.zip` and
