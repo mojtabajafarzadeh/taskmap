@@ -16,12 +16,13 @@ const nextConfig = {
         ? { "@/db/node": path.resolve(process.cwd(), "src/db/node-stub.ts") }
         : {}),
     };
-    // Avoid cssnano's caniuse-lite dependency during offline/partial installs.
+    // Next's CSS minimizer is added as a function in optimization.minimizer
+    // and pulls in cssnano-simple -> caniuse-lite at build time. Drop it so
+    // builds do not depend on a complete caniuse-lite data install.
     if (config.optimization && Array.isArray(config.optimization.minimizer)) {
       config.optimization.minimizer = config.optimization.minimizer.filter((minimizer) => {
-        const name = String(minimizer?.constructor?.name ?? "").toLowerCase();
-        const optionName = String(minimizer?.options?.constructor?.name ?? "").toLowerCase();
-        return !name.includes("css") && !optionName.includes("css");
+        const source = typeof minimizer === "function" ? minimizer.toString() : "";
+        return !source.includes("CssMinimizerPlugin") && !source.includes("css-minimizer-plugin");
       });
     }
     return config;
