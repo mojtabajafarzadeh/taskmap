@@ -10,7 +10,7 @@ export const metadata: Metadata = {
     icon: { url: "/pwa-assets/favicon.png", type: "image/png", sizes: "192x192" },
     apple: { url: "/pwa-assets/apple-touch-icon.png", type: "image/png", sizes: "180x180" },
   },
-  appleWebApp: { capable: true, title: "تسک‌مپ", statusBarStyle: "default" },
+  appleWebApp: { capable: true, title: "TaskMap", statusBarStyle: "default" },
 };
 
 export const viewport: Viewport = {

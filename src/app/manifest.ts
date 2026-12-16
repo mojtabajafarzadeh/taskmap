@@ -3,8 +3,8 @@ import type { MetadataRoute } from "next";
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: "/",
-    name: "تسک‌مپ — مدیریت تسک‌های روزانه",
-    short_name: "تسک‌مپ",
+    name: "TaskMap",
+    short_name: "TaskMap",
     description: "مدیریت تسک‌های روزانه با تقویم جلالی و نقشهٔ فعالیت",
     lang: "fa",
     dir: "rtl",
