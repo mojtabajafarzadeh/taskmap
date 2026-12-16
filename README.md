@@ -35,7 +35,7 @@ stored on your server and isolated per Telegram user (see
   across reloads with no flash of the wrong theme.
 - **Persian typography** — real Vazirmatn weights (400/500/600/700) loaded via
   `next/font`, with font synthesis disabled so bold text never gets faked.
-- **Standalone releases** — Windows and Linux packages with Node.js bundled;
+- **Standalone releases** — Windows, Linux and macOS packages with Node.js bundled;
   no installation step required.
 - **Installable web app (PWA)** — open TaskMap in a standalone window from your
   phone’s home screen or desktop.
@@ -199,7 +199,7 @@ is needed.
 
 Double-click `start.bat`, then open <http://127.0.0.1:3100> in your browser.
 
-**Linux**
+**Linux / macOS**
 
 ```sh
 chmod +x start.sh runtime/node
@@ -288,19 +288,19 @@ never start in the past.
 ## Releasing
 
 Bump `version` in `package.json` (and `package-lock.json`) and push to `main`;
-GitHub Actions builds both packages and publishes them on a new Release tagged
+GitHub Actions builds all packages and publishes them on a new Release tagged
 `v<version>` if that tag does not exist yet. Pushing a `v*` tag manually also
 builds and publishes that tag:
 
 ```sh
-git tag -a v0.3.1 -m "v0.3.1"
-git push origin v0.3.1
+git tag -a v0.4.0 -m "v0.4.0"
+git push origin v0.4.0
 ```
 
-Assets produced per release: `taskmap-windows-x64.zip` and
-`taskmap-linux-x64.tar.gz`. Each contains the Next.js standalone output, the
-static assets, a bundled Node.js binary in `runtime/`, and launcher scripts
-(`start.bat` / `start.sh`).
+Assets produced per release: `taskmap-windows-x64.zip`,
+`taskmap-linux-x64.tar.gz` and `taskmap-macos-x64.tar.gz`. Each contains the
+Next.js standalone output, the static assets, a bundled Node.js binary in
+`runtime/`, and launcher scripts (`start.bat` / `start.sh`).
 
 ## Tech stack
 

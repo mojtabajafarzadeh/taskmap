@@ -25,4 +25,4 @@ Settings
 PORT      port to listen on        (default 3100)
 HOSTNAME  interface to bind to     (default 127.0.0.1; use 0.0.0.0 to expose)
 
-Example (Linux):  PORT=8080 ./start.sh
+Example (Linux / macOS):  PORT=8080 ./start.sh

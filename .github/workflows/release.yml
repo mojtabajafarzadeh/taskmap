@@ -65,6 +65,11 @@ jobs:
             arch: x64
             node_bin: node
             artifact: taskmap-linux-x64.tar.gz
+          - os: macos-latest
+            platform: darwin
+            arch: x64
+            node_bin: node
+            artifact: taskmap-macos-x64.tar.gz
     steps:
       - uses: actions/checkout@v4
 
@@ -118,3 +123,4 @@ jobs:
           files: |
             taskmap-windows-x64.zip
             taskmap-linux-x64.tar.gz
+            taskmap-macos-x64.tar.gz

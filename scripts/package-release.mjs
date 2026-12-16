@@ -1,6 +1,6 @@
 // Assemble the standalone release folder from .next/standalone plus the
 // bundled Node runtime and launcher scripts in release/.
-// Usage: node scripts/package-release.mjs <platform: win32|linux> <arch: x64> <nodeBinaryPath> <outDir>
+// Usage: node scripts/package-release.mjs <platform: win32|linux|darwin> <arch: x64> <nodeBinaryPath> <outDir>
 import { cpSync, existsSync, mkdirSync, rmSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const [platform, arch, nodeBin, outDir] = process.argv.slice(2);
 if (!platform || !arch || !nodeBin || !outDir) {
-  console.error("usage: package-release.mjs <win32|linux> <x64> <nodeBinary> <outDir>");
+  console.error("usage: package-release.mjs <win32|linux|darwin> <x64> <nodeBinary> <outDir>");
   process.exit(1);
 }
 
