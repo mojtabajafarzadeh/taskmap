@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
+import Script from "next/script";
 import { Vazirmatn } from "next/font/google";
 import "./globals.css";
 
@@ -30,17 +31,21 @@ const vazirmatn = Vazirmatn({
   variable: "--font-vazirmatn",
 });
 
-const themeScript = `(function(){try{var t=localStorage.getItem("theme");var d=t?t==="dark":true;if(d)document.documentElement.classList.add("dark")}catch(e){document.documentElement.classList.add("dark")}})()`;
+const themeScript = `(function(){try{var t=localStorage.getItem("theme");var tg=window.Telegram&&window.Telegram.WebApp;var d=t?t==="dark":(tg&&tg.colorScheme?tg.colorScheme==="dark":true);if(d)document.documentElement.classList.add("dark")}catch(e){document.documentElement.classList.add("dark")}})()`;
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="fa" dir="rtl" suppressHydrationWarning>
       <head>
+        <Script src="https://telegram.org/js/telegram-web-app.js?65" strategy="beforeInteractive" />
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
       <body
-        className={`${vazirmatn.variable} min-h-screen bg-canvas font-sans text-fg antialiased`}
-        style={{ fontFamily: "var(--font-vazirmatn), system-ui, 'Segoe UI', Tahoma, sans-serif" }}
+        className={`${vazirmatn.variable} bg-canvas font-sans text-fg antialiased`}
+        style={{
+          fontFamily: "var(--font-vazirmatn), system-ui, 'Segoe UI', Tahoma, sans-serif",
+          minHeight: "var(--tg-viewport-stable-height, 100vh)",
+        }}
       >
         {children}
       </body>

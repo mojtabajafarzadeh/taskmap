@@ -1,96 +1,82 @@
-import { db } from "@/db";
-import { taskCompletions, taskExclusions, tasks } from "@/db/schema";
-import { and, between, eq, lte, or, isNull, gt } from "drizzle-orm";
+import { runTx } from "./tx";
+import {
+  createTaskCore,
+  deleteTaskCore,
+  getActivitySummaryCore,
+  getStatsCore,
+  getTasksForDateCore,
+  setCompletionCore,
+  toggleCompletionCore,
+  updateTitleCore,
+} from "./task-core";
+import type { DayTask, TaskRow } from "./task-types";
 
-export const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+export {
+  InvalidInputError,
+  MAX_STATS_DAYS,
+  MAX_TASKS_PER_USER,
+  RateLimitedError,
+  RangeTooLongError,
+  StorageLimitError,
+  TaskNotFoundError,
+  TaskNotOnDateError,
+  VersionConflictError,
+  taskAppliesToDate,
+} from "./task-types";
+export type { DayTask, TaskRow };
 
-export function isValidDate(s: unknown): s is string {
-  if (typeof s !== "string" || !DATE_RE.test(s)) return false;
-  const d = new Date(s + "T00:00:00Z");
-  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
+/** تسک‌های یک روز کاربر؛ هر تسک نسخهٔ رخداد خودش را دارد */
+export async function getTasksForDate(userId: number, day: string): Promise<DayTask[]> {
+  return getTasksForDateCore(userId, day);
 }
 
-export type DayTask = {
-  id: number;
-  title: string;
-  type: "daily" | "once";
-  done: boolean;
-};
-
-/** تسک‌های یک روز؛ تسک‌های تکراری به‌صورت خودکار برای هر روز تولید می‌شوند */
-export async function getTasksForDate(day: string): Promise<DayTask[]> {
-  const [rows, completions, exclusions] = await Promise.all([
-    db
-      .select()
-      .from(tasks)
-      .where(
-        or(
-          and(eq(tasks.type, "once"), eq(tasks.startDate, day)),
-          and(
-            eq(tasks.type, "daily"),
-            lte(tasks.startDate, day),
-            or(isNull(tasks.endDate), gt(tasks.endDate, day)),
-          ),
-        ),
-      )
-      .orderBy(tasks.id),
-    db.select().from(taskCompletions).where(eq(taskCompletions.date, day)),
-    db.select().from(taskExclusions).where(eq(taskExclusions.date, day)),
-  ]);
-  const doneSet = new Set(completions.map((c) => c.taskId));
-  const excluded = new Set(exclusions.map((c) => c.taskId));
-  return rows
-    .filter((t) => !excluded.has(t.id))
-    .map((t) => ({
-      id: t.id,
-      title: t.title,
-      type: t.type === "daily" ? "daily" : "once",
-      done: doneSet.has(t.id),
-    }));
+/** آمار روزانه (کل / انجام‌شده) برای بازه؛ بازهٔ بیش از ۸۰۰ روز رد می‌شود */
+export async function getStats(userId: number, from: string, to: string) {
+  return getStatsCore(userId, from, to);
 }
 
-function addDays(day: string, n: number) {
-  const d = new Date(day + "T00:00:00Z");
-  d.setUTCDate(d.getUTCDate() + n);
-  return d.toISOString().slice(0, 10);
+export async function getActivitySummary(userId: number, today: string) {
+  return getActivitySummaryCore(userId, today);
 }
 
-/** آمار روزانه (کل / انجام‌شده) برای بازه */
-export async function getStats(from: string, to: string) {
-  const [allTasks, completions, exclusions] = await Promise.all([
-    db
-      .select()
-      .from(tasks)
-      .where(
-        and(
-          lte(tasks.startDate, to),
-          or(isNull(tasks.endDate), gt(tasks.endDate, from)),
-        ),
-      ),
-    db.select().from(taskCompletions).where(between(taskCompletions.date, from, to)),
-    db.select().from(taskExclusions).where(between(taskExclusions.date, from, to)),
-  ]);
-  const doneSet = new Set(completions.map((c) => `${c.taskId}|${c.date}`));
-  const exSet = new Set(exclusions.map((c) => `${c.taskId}|${c.date}`));
-
-  const result: Record<string, { total: number; done: number }> = {};
-  let day = from;
-  let guard = 0;
-  while (day <= to && guard++ < 800) {
-    let total = 0;
-    let done = 0;
-    for (const t of allTasks) {
-      const applies =
-        t.type === "once"
-          ? t.startDate === day
-          : t.startDate <= day && (!t.endDate || t.endDate > day);
-      if (!applies || exSet.has(`${t.id}|${day}`)) continue;
-      total++;
-      if (doneSet.has(`${t.id}|${day}`)) done++;
-    }
-    if (total > 0) result[day] = { total, done };
-    day = addDays(day, 1);
-  }
-  return result;
+export async function createTask(
+  userId: number,
+  rawTitle: string,
+  rawType: unknown,
+  date: unknown,
+  timezone: string,
+  options: { enforceCaps?: boolean } = {},
+): Promise<TaskRow> {
+  return runTx(() => createTaskCore(userId, rawTitle, rawType, date, timezone, options));
 }
 
+export async function toggleCompletion(
+  userId: number,
+  taskId: number,
+  date: string,
+): Promise<{ done: boolean; version: number }> {
+  return runTx(() => toggleCompletionCore(userId, taskId, date));
+}
+
+export async function setCompletion(
+  userId: number,
+  taskId: number,
+  date: string,
+  done: boolean,
+  expectedVersion?: number | null,
+) {
+  return runTx(() => setCompletionCore(userId, taskId, date, done, expectedVersion));
+}
+
+export async function deleteTask(
+  userId: number,
+  taskId: number,
+  date: string,
+  scope: "today" | "all",
+) {
+  return runTx(() => deleteTaskCore(userId, taskId, date, scope));
+}
+
+export async function updateTaskTitle(userId: number, taskId: number, title: string) {
+  return runTx(() => updateTitleCore(userId, taskId, title));
+}

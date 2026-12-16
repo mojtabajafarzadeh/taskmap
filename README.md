@@ -3,8 +3,13 @@
 A daily task manager with a GitHub-style contribution heatmap — built for the
 Persian (Jalali) calendar, with a fully Persian, right-to-left interface.
 
-Tasks are stored locally in SQLite. No account, no cloud sync, no telemetry:
-you run the app on your own machine and your data stays there.
+In the default **local mode** (no `TASKMAP_MODE` and no Telegram variables), tasks
+are stored locally in SQLite: no account, no cloud sync, no telemetry — you run the
+app on your own machine and your data stays there. In **Telegram mode**
+(`TASKMAP_MODE=telegram` with `TELEGRAM_BOT_TOKEN` and the other required
+variables), TaskMap becomes a public multi-user Telegram bot + Mini App; tasks are
+stored on your server and isolated per Telegram user (see
+[Telegram bot](#telegram-bot-public-multi-user)).
 
 ![Next.js](https://img.shields.io/badge/Next.js-16.4.6-000000?logo=nextdotjs&logoColor=white)
 ![React](https://img.shields.io/badge/React-19.2.6-61DAFB?logo=react&logoColor=black)
@@ -34,6 +39,10 @@ you run the app on your own machine and your data stays there.
   no installation step required.
 - **Installable web app (PWA)** — open TaskMap in a standalone window from your
   phone’s home screen or desktop.
+- **Telegram bot + Mini App** — a public multi-user bot with one dashboard
+  message per chat that is edited in place on every button press (tick = done;
+  the bot never sends a new message for clicks), plus the same web UI as a
+  Telegram Mini App.
 
 ## Install as a web app
 
@@ -47,6 +56,138 @@ editing. The app still needs to reach its server to read or change tasks; if
 it can't, an offline screen offers a retry. Use a trusted HTTPS deployment
 for another device; do not expose an unauthenticated TaskMap instance to the
 public internet. The FreeMilk preview's container storage is temporary.
+
+## Telegram bot (public, multi-user)
+
+Mode is explicit: set `TASKMAP_MODE=telegram` (with the required Telegram
+variables) for the public multi-user bot + Mini App. With no Telegram variables
+the app stays in local single-user mode. Setting any Telegram variable without
+`TASKMAP_MODE` is a configuration error (`503`), not a silent fallback to local
+mode. In Telegram mode an incomplete configuration also returns `503` and a
+configuration page instead of starting with local auth.
+
+Every Telegram user is registered automatically on first `/start` or Mini App open,
+and tasks/completions/settings are isolated by the verified Telegram user id — no
+allowlist. Confirmation is the done tick (`done`); there is no separate approver
+role.
+
+### Setup
+
+1. Create a bot with [@BotFather](https://t.me/BotFather) (`/newbot`) and copy its token.
+2. Deploy TaskMap on a public HTTPS domain with a persistent disk/volume for SQLite
+   and a single always-on Node process (the FreeMilk preview container is temporary
+   and not suitable for real bot data).
+3. Set at least:
+   - `TASKMAP_MODE=telegram`.
+   - `TELEGRAM_BOT_TOKEN` — bot token (server only; never commit it).
+   - `TELEGRAM_WEBHOOK_SECRET` — random secret, only `A-Z a-z 0-9 _ -`, 1–256 chars
+     (for example `openssl rand -hex 32`).
+   - `TELEGRAM_WEBAPP_URL` — the HTTPS URL of the Mini App (e.g. `https://taskmap.example.com`).
+   - Optional: `TELEGRAM_BOT_USERNAME` (without `@`), `TELEGRAM_DEFAULT_TIMEZONE`
+     (default `Asia/Tehran`), `TELEGRAM_INIT_DATA_MAX_AGE` (default `300` seconds,
+     initial Mini App exchange only; `0` is rejected). `TELEGRAM_TEST_ENV=1` is only
+     for the Telegram test environment: it allows HTTP and uses `/bot<token>/test/`
+     for both the API client and setup.
+4. Run the setup script once. It checks `GET /api/ready` first (config, migrations,
+   DB and worker heartbeat), verifies `getMe`, sets the webhook with `secret_token`,
+   `max_connections=1` and `allowed_updates`, preserves pending updates unless
+   `--drop-pending`, sets commands/menu/descriptions and prints `getWebhookInfo`:
+
+   ```sh
+   npm run telegram:setup
+   # drop pending updates only explicitly:
+   npm run telegram:setup -- --drop-pending
+   ```
+
+5. In @BotFather: `/mybots` → your bot → **Bot Settings** → **Configure Mini App**
+   → **Enable Mini App**, and set the same `TELEGRAM_WEBAPP_URL`. Keep the Mini App
+   on the same domain: Bot API 10.2+ blocks Mini App methods from other origins.
+
+Docker example (put an HTTPS reverse proxy in front; Telegram webhooks require
+HTTPS on port 443/80/88/8443):
+
+```sh
+docker build -t taskmap .
+docker run -d --name taskmap --restart unless-stopped -p 8080:8080 \
+  -v taskmap-data:/app/data \
+  -e TASKMAP_MODE=telegram \
+  -e TELEGRAM_BOT_TOKEN=... \
+  -e TELEGRAM_WEBHOOK_SECRET=... \
+  -e TELEGRAM_WEBAPP_URL=https://taskmap.example.com \
+  taskmap
+```
+
+### Using the bot
+
+- Commands: `/start`, `/today`, `/help`, `/settings`.
+- The bot keeps **one dashboard message** per chat and edits it with
+  `editMessageText` (not `editMessageReplyMarkup`); `/start` edits the existing
+  message instead of sending a new one.
+- Inline buttons are revisioned (`view_epoch` and per-task event version): tick a
+  task = done / undo (this is the confirmation), delete with an inline confirmation
+  that expires after 5 minutes (one day or the whole series), previous/today/next
+  day, stats, refresh, and `web_app` buttons to add a task or open the calendar.
+- Day tasks are paginated: 8 tasks per page with previous/next page buttons in the
+  same message. Long titles are truncated for display; totals count all tasks.
+- Inline buttons cannot accept text: full task entry and **title editing** happen in
+  the Mini App. The bot also edits the dashboard after Mini App changes.
+- Webhook stores a normalized action in `telegram_inbox` and returns `2xx`; the
+  worker applies it at most once per `update_id`. Callback answers are returned in
+  the webhook response itself, so the spinner stops without a network call in the
+  webhook/lock.
+- The worker enforces per-chat inbox order and one outbox job per dashboard with
+  per-chat edit spacing, `429 retry_after` waits and bounded retries. If a dashboard
+  message was deleted, a fresh one is sent. A send whose result is unknown becomes
+  `uncertain` and is only retried by an explicit `/start` or `/today`.
+- `/help` and `/settings` are shown in the same dashboard message with a back
+  button; the bot does not reply with new messages for clicks.
+
+### Authentication, timezone and privacy
+
+- The Mini App exchanges `initData` (`Authorization: tma <initData>`) once at
+  `POST /api/telegram/session` for a 12-hour opaque session token. The token stays
+  in page memory (not URL or `localStorage`); API calls use
+  `Authorization: Bearer <token>`. A reload after the 5-minute `initData` window
+  asks the user to reopen the bot.
+- `initData` is validated with HMAC-SHA256 and `TELEGRAM_BOT_TOKEN`; duplicate
+  keys, oversized payloads, old `auth_date` and more than 60 seconds in the future
+  are rejected. The user id is always the verified one, never `initDataUnsafe`.
+- Webhook requests must carry `X-Telegram-Bot-Api-Secret-Token` matching
+  `TELEGRAM_WEBHOOK_SECRET` and are limited to 256 KiB. API JSON bodies are
+  limited to 16 KiB.
+- Users' timezone is stored in the database. In Telegram mode the account timezone
+  is fixed initially (`TELEGRAM_DEFAULT_TIMEZONE`); the Mini App offers an explicit
+  **use device timezone** action instead of PATCHing on every open. Local mode
+  keeps the device timezone. "Today" and daily task start dates use the stored
+  timezone (not UTC).
+- `GET /api/ready` reports DB, migration version, config and worker heartbeat
+  (without calling the external Bot API). `GET /api/health` stays a process health
+  check.
+- Task titles and bot messages pass through Telegram's servers and are stored in
+  your SQLite database. To erase a user's data, delete their row from `users`
+  (tasks, completions, dashboard messages, sessions and outbox jobs cascade);
+  failed inbox rows remain visible for inspection. There is no in-bot delete-all
+  button. Back up the data volume (including WAL files) regularly.
+- Without `TASKMAP_MODE=telegram`, the app stays in local single-user mode and the
+  API is unauthenticated (bind to `127.0.0.1`; do not expose it publicly).
+
+### Limits and checks
+
+- Creating tasks through the API is limited to 10 per minute per account and 5,000
+  stored tasks per account in Telegram mode; existing data above the cap can still
+  be read, ticked and deleted. `PATCH /api/tasks/[id]` accepts either `{title}`
+  (daily tasks rename the whole series) or `{date, done, version?}`; a stale
+  `version` returns `409` and the UI reloads. `POST /api/tasks` accepts an
+  `Idempotency-Key` header so retries after a lost response return the same task.
+- `npm test` covers migrations (fresh/legacy/repeat), callback encoding/limits,
+  `initData` validation and config errors with temporary SQLite and no real
+  Telegram calls. CI (`.github/workflows/ci.yml`) runs typecheck, test, lint and
+  build on pull requests.
+
+Persian overview, setup checklist and privacy notes:
+[docs/telegram-fa.md](docs/telegram-fa.md). The same user-facing guide is
+available from the **راهنما** button inside the app and from the bot’s
+**📖 راهنمای کامل (Mini App)** button.
 
 ## Quick start (release package)
 
@@ -95,6 +236,7 @@ Other scripts:
 npm run build     # production build (standalone output)
 npm run start     # run the production build
 npm run typecheck # tsc --noEmit
+npm run test      # node:test (temp SQLite, no real Telegram)
 npm run lint      # eslint .
 ```
 
@@ -105,26 +247,43 @@ Configuration:
 | `SQLITE_PATH` | Path to the SQLite database file              | `./data/tasks.db`    |
 | `PORT`        | Dev/production server port                    | `3000` (dev), `3100` (release launchers) |
 
-Tables (`tasks`, `task_completions`, `task_exclusions`) are created
-automatically on first run — no migration step needed.
+Tables (`tasks`, `task_completions`, `task_exclusions`, `task_events`,
+`task_operations`, `users`, `dashboard_messages`, `telegram_inbox`,
+`telegram_outbox`, `telegram_sessions`, `worker_state`) are created/upgraded
+automatically by versioned migrations (`schema_migrations`) on startup — no manual
+migration step is needed. Existing local data is assigned to the local user and old
+dedup rows move to `telegram_inbox` as `legacy/done`.
 
 ## API
 
 | Endpoint                 | Description                                                       |
 | ------------------------ | ----------------------------------------------------------------- |
-| `GET /api/health`        | Health check (`{"ok": true}`)                                     |
-| `GET /api/tasks?date=`   | Tasks for a day (`YYYY-MM-DD`, Gregorian)                         |
-| `POST /api/tasks`        | Create a task `{title, type, date}`                               |
-| `PATCH /api/tasks/[id]`  | Set completion `{date, done}`                                     |
+| `GET /api/health`        | Process health check (`{"ok": true}`), public                     |
+| `GET /api/ready`          | Readiness: DB, migrations, config, worker heartbeat; public        |
+| `POST /api/telegram/session` | Exchange Mini App `initData` for a 12-hour session token         |
+| `GET /api/me`            | Current user, settings and server-side "today"                    |
+| `PATCH /api/me`           | Update only `{timezone}` and/or `{settings}` (merged in a transaction) |
+| `GET /api/tasks?date=`   | Tasks for a day (`YYYY-MM-DD`, Gregorian), each with `version`     |
+| `POST /api/tasks`        | Create `{title, type, date}`; optional `Idempotency-Key` header   |
+| `PATCH /api/tasks/[id]`  | Either `{title}` or `{date, done, version?}`; `409` on stale version |
 | `DELETE /api/tasks/[id]?date=&scope=today\|all` | Remove one day, or the whole series |
-| `GET /api/stats?from=&to=` | Per-day `{total, done}` counts over a range                     |
+| `GET /api/stats?from=&to=` | Per-day `{total, done}` counts over a range (max 800 days)      |
+
+In Telegram mode every API call except `/api/health`, `/api/ready`,
+`/api/telegram/session` and `/api/telegram/webhook` requires
+`Authorization: Bearer <session token>` (from `POST /api/telegram/session` with
+`Authorization: tma <initData>`). The webhook requires
+`X-Telegram-Bot-Api-Secret-Token`. In local mode there is one local user and no
+authentication; an incomplete Telegram configuration returns `503`.
 
 Dates in the API are Gregorian `YYYY-MM-DD` keys; the UI converts them to
-Jalali for display. "Today" is the local calendar date of the machine running
-TaskMap — the browser and the local server both use local time, never UTC. The
-UI refreshes "today" at local midnight and when the tab regains focus. Daily
-tasks created from a past day start today; created on a future day, they start
-on that day. They never start in the past.
+Jalali for display. "Today" is computed in the user's stored timezone: local mode
+keeps the device timezone, and Telegram mode starts with the server/account
+timezone (default `Asia/Tehran`) with an explicit "use device timezone" action in
+the Mini App instead of an automatic PATCH on every open. The UI refreshes "today"
+at local midnight and when the tab/Telegram becomes active. Daily tasks created
+from a past day start today; created on a future day, they start on that day. They
+never start in the past.
 
 ## Releasing
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { isTelegramMiniApp } from "@/lib/telegram-client";
 
 type InstallEvent = Event & {
   prompt(): Promise<void>;
@@ -12,8 +13,11 @@ export default function PwaInstall() {
   const [ios, setIos] = useState(false);
   const [standalone, setStandalone] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
+  const [inTelegram, setInTelegram] = useState<boolean | null>(null);
 
   useEffect(() => {
+    const telegram = isTelegramMiniApp();
+    setInTelegram(telegram);
     const displayMode = window.matchMedia("(display-mode: standalone)");
     const appleNavigator = navigator as Navigator & { standalone?: boolean };
     const syncDisplay = () => setStandalone(displayMode.matches || appleNavigator.standalone === true);
@@ -33,7 +37,8 @@ export default function PwaInstall() {
     window.addEventListener("beforeinstallprompt", onPrompt);
     window.addEventListener("appinstalled", onInstalled);
 
-    if (process.env.NODE_ENV === "production" && window.isSecureContext && "serviceWorker" in navigator) {
+    // نصب PWA و Service Worker داخل WebView تلگرام معنا ندارد؛ فقط در مرورگر ثبت شود.
+    if (!telegram && process.env.NODE_ENV === "production" && window.isSecureContext && "serviceWorker" in navigator) {
       navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" }).catch((error) => {
         console.warn("Could not register the TaskMap service worker", error);
       });
@@ -46,6 +51,7 @@ export default function PwaInstall() {
     };
   }, []);
 
+  if (inTelegram !== false) return null;
   if (standalone || (!ios && !prompt)) return null;
 
   async function install() {

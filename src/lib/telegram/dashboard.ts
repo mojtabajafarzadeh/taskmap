@@ -1,0 +1,312 @@
+import { addDays, fa, formatFull, isValidDate, rangeFor, todayKeyIn } from "@/lib/dates";
+import { getActivitySummaryCore, getTasksForDateCore } from "@/lib/task-core";
+import type { UserRow } from "@/lib/users";
+import {
+  cbAskDelete,
+  cbCancelDelete,
+  cbConfirmDelete,
+  cbPageDate,
+  cbPageToday,
+  cbRefresh,
+  cbSettings,
+  cbStats,
+  cbToggle,
+  cbViewDate,
+  cbViewToday,
+} from "./callbacks";
+import {
+  dashboardView,
+  dateMode,
+  parseConfirmData,
+  type DashboardRow,
+  type DateMode,
+} from "./state";
+import type { InlineKeyboardButton, InlineKeyboardMarkup } from "./types";
+
+export type DashboardPayload = {
+  text: string;
+  replyMarkup: InlineKeyboardMarkup;
+};
+
+export const PAGE_SIZE = 8;
+const MAX_BUTTON_TITLE = 36;
+const MAX_LINE_TITLE = 120;
+const CONFIRM_TTL_SECONDS = 5 * 60;
+
+function normalizeTitle(title: string) {
+  return title.replace(/\s+/g, " ").trim();
+}
+
+function escapeHtml(value: string) {
+  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+function truncate(value: string, max: number) {
+  const chars = Array.from(value);
+  if (chars.length <= max) return value;
+  return `${chars.slice(0, max - 1).join("")}…`;
+}
+
+function webAppUrl(params?: Record<string, string>): string | null {
+  const base = process.env.TELEGRAM_WEBAPP_URL?.trim();
+  if (!base) return null;
+  try {
+    const url = new URL(base);
+    if (url.protocol !== "https:" && url.protocol !== "http:") return null;
+    if (params) {
+      for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
+    }
+    return url.toString();
+  } catch {
+    return null;
+  }
+}
+
+function dayForRow(row: DashboardRow, today: string) {
+  if (dateMode(row.dateMode) === "today") return today;
+  return isValidDate(row.selectedDate) ? row.selectedDate : today;
+}
+
+function backToView(row: DashboardRow, today: string) {
+  if (dateMode(row.dateMode) === "today") return cbViewToday(row.viewEpoch);
+  return cbViewDate(dayForRow(row, today), row.viewEpoch);
+}
+
+function pageCallback(row: DashboardRow, date: string, page: number) {
+  if (dateMode(row.dateMode) === "today") return cbPageToday(page, row.viewEpoch);
+  return cbPageDate(date, page, row.viewEpoch);
+}
+
+function topLinks(row: DashboardRow, date: string): InlineKeyboardButton[][] {
+  const rows: InlineKeyboardButton[][] = [];
+  const calendarUrl = webAppUrl({ date });
+  const guideUrl = webAppUrl({ date, action: "guide" });
+  if (calendarUrl) rows.push([{ text: "🗓 تقویم و نقشه (Mini App)", web_app: { url: calendarUrl } }]);
+  if (guideUrl) rows.push([{ text: "📖 راهنمای کامل (Mini App)", web_app: { url: guideUrl } }]);
+  return rows;
+}
+
+function buildDay(
+  user: UserRow,
+  row: DashboardRow,
+  today: string,
+  notice?: string,
+): DashboardPayload {
+  const date = dayForRow(row, today);
+  const tasks = getTasksForDateCore(user.id, date);
+  const pageCount = tasks.length === 0 ? 1 : Math.ceil(tasks.length / PAGE_SIZE);
+  const page = tasks.length === 0 ? 0 : Math.max(0, Math.min(row.page, pageCount - 1));
+  const visible = tasks.slice(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE);
+  const doneCount = tasks.filter((t) => t.done).length;
+  const pct = tasks.length ? Math.round((doneCount / tasks.length) * 100) : 0;
+
+  const lines: string[] = [];
+  lines.push(
+    `📅 <b>${escapeHtml(formatFull(date).trim())}</b>${date === today ? " · امروز" : ""}`,
+  );
+  if (notice) lines.push(`ℹ️ ${escapeHtml(notice)}`);
+  if (tasks.length > 0) {
+    lines.push(`${fa(doneCount)} از ${fa(tasks.length)} تسک انجام شده (${fa(pct)}٪)`);
+  }
+  if (pageCount > 1) {
+    lines.push(`📄 صفحهٔ ${fa(page + 1)} از ${fa(pageCount)}`);
+  }
+  lines.push("");
+  if (tasks.length === 0) {
+    lines.push("تسکی برای این روز نیست.");
+  } else {
+    for (const task of visible) {
+      const title = truncate(normalizeTitle(task.title), MAX_LINE_TITLE);
+      lines.push(
+        `${task.done ? "✅" : "⬜"} ${escapeHtml(title)}${task.type === "daily" ? " 🔁" : ""}`,
+      );
+    }
+  }
+
+  const rows: InlineKeyboardButton[][] = [];
+  for (const task of visible) {
+    rows.push([
+      {
+        text: `${task.done ? "✅" : "⬜"} ${truncate(normalizeTitle(task.title), MAX_BUTTON_TITLE)}`,
+        callback_data: cbToggle(
+          task.id,
+          date,
+          !task.done,
+          task.version,
+          row.viewEpoch,
+        ),
+      },
+      {
+        text: "🗑",
+        callback_data: cbAskDelete(task.id, date, row.viewEpoch),
+      },
+    ]);
+  }
+  const addUrl = webAppUrl({ date, action: "add" });
+  if (addUrl) rows.push([{ text: "➕ تسک جدید", web_app: { url: addUrl } }]);
+
+  if (pageCount > 1) {
+    const pageRow: InlineKeyboardButton[] = [];
+    if (page > 0) {
+      pageRow.push({ text: "◀️ صفحه قبل", callback_data: pageCallback(row, date, page - 1) });
+    }
+    if (page < pageCount - 1) {
+      pageRow.push({ text: "صفحه بعد ▶️", callback_data: pageCallback(row, date, page + 1) });
+    }
+    if (pageRow.length > 0) rows.push(pageRow);
+  }
+
+  const { start, end } = rangeFor(today);
+  const prev = addDays(date, -1);
+  const next = addDays(date, 1);
+  const nav: InlineKeyboardButton[] = [];
+  if (prev >= start && prev <= end) {
+    nav.push({ text: "◀️ روز قبل", callback_data: cbViewDate(prev, row.viewEpoch) });
+  }
+  nav.push({ text: "📅 امروز", callback_data: cbViewToday(row.viewEpoch) });
+  if (next >= start && next <= end) {
+    nav.push({ text: "روز بعد ▶️", callback_data: cbViewDate(next, row.viewEpoch) });
+  }
+  rows.push(nav);
+
+  rows.push([
+    { text: "📊 آمار", callback_data: cbStats(row.viewEpoch) },
+    { text: "🔄 به‌روزرسانی", callback_data: cbRefresh(row.viewEpoch) },
+  ]);
+  rows.push(...topLinks(row, date));
+
+  return { text: lines.join("\n"), replyMarkup: { inline_keyboard: rows } };
+}
+
+function buildStats(user: UserRow, row: DashboardRow, today: string): DashboardPayload {
+  const { summary } = getActivitySummaryCore(user.id, today);
+  const date = dayForRow(row, today);
+  const text = [
+    "📊 <b>آمار تسک‌مپ</b>",
+    "در بازهٔ تقویم ۵۳ هفته‌ای، تا امروز:",
+    `🔥 ${fa(summary.streak)} روز متوالی کامل`,
+    `⭐ ${fa(summary.perfect)} روز کامل`,
+    `📊 ${fa(summary.activeDays)} روز فعال`,
+  ].join("\n");
+  const rows: InlineKeyboardButton[][] = [
+    [
+      { text: "📅 روزها", callback_data: backToView(row, today) },
+      { text: "🔄 به‌روزرسانی", callback_data: cbRefresh(row.viewEpoch) },
+    ],
+  ];
+  rows.push(...topLinks(row, date));
+  return { text, replyMarkup: { inline_keyboard: rows } };
+}
+
+function buildHelp(row: DashboardRow, today: string): DashboardPayload {
+  const text = [
+    "❓ <b>راهنمای تسک‌مپ</b>",
+    "• برای تیک زدن یا برگرداندن هر تسک، روی دکمهٔ آن بزن.",
+    "• تیک زدن همان «تایید انجام» است.",
+    "• با 🗑 تسک را حذف کن؛ حذف در همین پیام و با تایید ۵ دقیقه‌ای انجام می‌شود.",
+    "• برای افزودن یا ویرایش عنوان تسک و دیدن تقویم، Mini App را باز کن.",
+    "• در هر صفحه ۸ تسک نمایش داده می‌شود؛ دکمه‌های صفحه قبل/بعد در همین پیام هستند.",
+    "• «امروز» با منطقهٔ زمانی حساب تو محاسبه می‌شود.",
+    "• این پیام با هر دکمه به‌روز می‌شود و پیام جدیدی فرستاده نمی‌شود.",
+  ].join("\n");
+  const rows: InlineKeyboardButton[][] = [];
+  const date = dayForRow(row, today);
+  rows.push(...topLinks(row, date));
+  rows.push([{ text: "📅 برگشت", callback_data: backToView(row, today) }]);
+  return { text, replyMarkup: { inline_keyboard: rows } };
+}
+
+function buildSettings(
+  user: UserRow,
+  row: DashboardRow,
+  today: string,
+): DashboardPayload {
+  const date = dayForRow(row, today);
+  const text = [
+    "⚙️ <b>تنظیمات</b>",
+    `🌍 منطقهٔ زمانی حساب: <code>${escapeHtml(user.timezone)}</code>`,
+    "برای تغییر صریح منطقهٔ زمانی یا استفاده از منطقهٔ زمانی دستگاه، Mini App را باز کن.",
+    "🎨 شدت رنگ نقشه و «حداکثر سبز کامل» در بخش «نمای کلی فعالیت‌ها» در Mini App تنظیم می‌شود.",
+    "📅 «امروز» و شروع تسک‌های روزانه با همین منطقهٔ زمانی حساب می‌شوند.",
+  ].join("\n");
+  const rows: InlineKeyboardButton[][] = [];
+  const settingsUrl = webAppUrl({ date, action: "settings" });
+  if (settingsUrl) {
+    rows.push([{ text: "⚙️ باز کردن تنظیمات (Mini App)", web_app: { url: settingsUrl } }]);
+  }
+  rows.push(...topLinks(row, date));
+  rows.push([{ text: "📅 برگشت", callback_data: backToView(row, today) }]);
+  return { text, replyMarkup: { inline_keyboard: rows } };
+}
+
+function buildConfirm(user: UserRow, row: DashboardRow, today: string): DashboardPayload {
+  const confirm = parseConfirmData(row.confirmData);
+  if (!confirm || confirm.expiresAt <= Math.floor(Date.now() / 1000)) {
+    return buildDay(user, row, today, "تایید حذف منقضی یا نامعتبر شد.");
+  }
+  const tasks = getTasksForDateCore(user.id, confirm.date);
+  const task = tasks.find((t) => t.id === confirm.taskId);
+  if (!task) {
+    return buildDay(user, { ...row, selectedDate: confirm.date, dateMode: "fixed" }, today, "این تسک دیگر وجود ندارد.");
+  }
+
+  const title = escapeHtml(truncate(normalizeTitle(task.title), MAX_LINE_TITLE));
+  const text = [
+    `🗑 <b>حذف «${title}»</b>`,
+    `📅 ${escapeHtml(formatFull(confirm.date).trim())}`,
+    "",
+    task.type === "daily"
+      ? "این تسک هر روز تکرار می‌شود. چطور حذف شود؟"
+      : "این تسک فقط مخصوص همین روز است. حذف شود؟",
+  ].join("\n");
+
+  const rows: InlineKeyboardButton[][] = [];
+  if (task.type === "daily") {
+    rows.push([
+      {
+        text: `فقط برای ${confirm.date === today ? "امروز" : "این روز"}`,
+        callback_data: cbConfirmDelete(task.id, confirm.date, "today", row.viewEpoch),
+      },
+    ]);
+    rows.push([
+      {
+        text: "برای همه روزها (از این روز به بعد)",
+        callback_data: cbConfirmDelete(task.id, confirm.date, "all", row.viewEpoch),
+      },
+    ]);
+  } else {
+    rows.push([
+      {
+        text: "حذف",
+        callback_data: cbConfirmDelete(task.id, confirm.date, "today", row.viewEpoch),
+      },
+    ]);
+  }
+  rows.push([{ text: "انصراف", callback_data: cbCancelDelete(confirm.date, row.viewEpoch) }]);
+  return { text, replyMarkup: { inline_keyboard: rows } };
+}
+
+export function renderViewOf(row: DashboardRow): ReturnType<typeof dashboardView> {
+  return dashboardView(row.view);
+}
+
+export function createConfirmData(taskId: number, date: string, scope: "today" | "all") {
+  return {
+    taskId,
+    date,
+    scope,
+    expiresAt: Math.floor(Date.now() / 1000) + CONFIRM_TTL_SECONDS,
+  };
+}
+
+export function buildDashboard(user: UserRow, row: DashboardRow): DashboardPayload {
+  const today = todayKeyIn(user.timezone);
+  const view = dashboardView(row.view);
+  if (view === "confirm_delete") return buildConfirm(user, row, today);
+  if (view === "stats") return buildStats(user, row, today);
+  if (view === "help") return buildHelp(row, today);
+  if (view === "settings") return buildSettings(user, row, today);
+  return buildDay(user, row, today);
+}
+
+export type { DateMode };

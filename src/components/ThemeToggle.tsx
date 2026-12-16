@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { syncTelegramColors } from "@/lib/telegram-client";
 
 function SunIcon() {
   return (
@@ -64,6 +65,7 @@ export default function ThemeToggle() {
     root.classList.toggle("dark", next);
     localStorage.setItem("theme", next ? "dark" : "light");
     setDark(next);
+    syncTelegramColors();
     window.setTimeout(() => root.classList.remove("theme-switching"), 350);
   }
 

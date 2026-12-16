@@ -1,71 +1,141 @@
-import { db } from "@/db";
-import { taskCompletions, taskExclusions, tasks } from "@/db/schema";
-import { isValidDate } from "@/lib/tasks";
-import { and, eq, gte } from "drizzle-orm";
+import { isValidDate } from "@/lib/dates";
+import { errorJson, InvalidJsonError, json, PayloadTooLargeError, readJsonLimited } from "@/lib/http";
+import { requireApiUser } from "@/lib/session";
+import {
+  deleteTaskCore,
+  InvalidInputError,
+  setCompletionCore,
+  TaskNotFoundError,
+  TaskNotOnDateError,
+  updateTitleCore,
+  VersionConflictError,
+} from "@/lib/task-core";
+import { bumpUserDashboards } from "@/lib/telegram/state";
+import { runTx } from "@/lib/tx";
 
 export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
 
 type Ctx = { params: Promise<{ id: string }> };
 
-async function loadTask(ctx: Ctx) {
-  const id = Number((await ctx.params).id);
-  if (!Number.isInteger(id)) return null;
-  const [task] = await db.select().from(tasks).where(eq(tasks.id, id));
-  return task ?? null;
+function parseTaskId(raw: string) {
+  if (!/^\d{1,12}$/.test(raw)) return null;
+  const id = Number(raw);
+  return Number.isSafeInteger(id) && id > 0 ? id : null;
 }
 
-// تغییر وضعیت انجام‌شده برای یک روز
+function taskErrorResponse(error: unknown) {
+  if (error instanceof TaskNotFoundError) return errorJson("تسک پیدا نشد", 404);
+  if (error instanceof TaskNotOnDateError) return errorJson("این تسک در این روز وجود ندارد", 404);
+  if (error instanceof InvalidInputError) return errorJson(error.message, 400);
+  if (error instanceof VersionConflictError) {
+    return errorJson("این تسک از دستگاه دیگری تغییر کرد؛ تازه شد", 409);
+  }
+  return null;
+}
+
+// PATCH: {title} برای ویرایش عنوان یا {date, done, version?} برای تکمیل؛ بدنهٔ ترکیبی رد می‌شود.
 export async function PATCH(req: Request, ctx: Ctx) {
-  const task = await loadTask(ctx);
-  if (!task) return Response.json({ error: "تسک پیدا نشد" }, { status: 404 });
-  const body = await req.json().catch(() => null);
-  if (!isValidDate(body?.date) || typeof body?.done !== "boolean") {
-    return Response.json({ error: "درخواست نامعتبر است" }, { status: 400 });
+  const auth = await requireApiUser(req);
+  if ("response" in auth) return auth.response;
+  const user = auth.user;
+
+  const id = parseTaskId((await ctx.params).id);
+  if (!id) return errorJson("تسک پیدا نشد", 404);
+
+  let body: unknown;
+  try {
+    body = await readJsonLimited(req, 16384);
+  } catch (error) {
+    if (error instanceof PayloadTooLargeError) return errorJson("payload too large", 413);
+    if (error instanceof InvalidJsonError) return errorJson("invalid json", 400);
+    throw error;
   }
-  if (body.done) {
-    await db
-      .insert(taskCompletions)
-      .values({ taskId: task.id, date: body.date })
-      .onConflictDoNothing();
-  } else {
-    await db
-      .delete(taskCompletions)
-      .where(and(eq(taskCompletions.taskId, task.id), eq(taskCompletions.date, body.date)));
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return errorJson("درخواست نامعتبر است", 400);
   }
-  return Response.json({ ok: true });
+  const input = body as Record<string, unknown>;
+  const keys = Object.keys(input);
+  const hasTitle = "title" in input;
+  const hasCompletion = "date" in input || "done" in input;
+
+  if (hasTitle && hasCompletion) {
+    return errorJson("بدنهٔ درخواست نمی‌تواند هم‌زمان عنوان و تکمیل باشد", 400);
+  }
+
+  try {
+    if (hasTitle) {
+      if (keys.some((key) => key !== "title")) {
+        return errorJson("درخواست نامعتبر است", 400);
+      }
+      const task = runTx(() => {
+        const updated = updateTitleCore(user.id, id, input.title as string);
+        bumpUserDashboards(user.id);
+        return updated;
+      });
+      return json({ ok: true, task });
+    }
+
+    if (!hasCompletion) return errorJson("درخواست نامعتبر است", 400);
+    if (keys.some((key) => key !== "date" && key !== "done" && key !== "version")) {
+      return errorJson("درخواست نامعتبر است", 400);
+    }
+    if (!isValidDate(input.date) || typeof input.done !== "boolean") {
+      return errorJson("درخواست نامعتبر است", 400);
+    }
+    let expectedVersion: number | null = null;
+    if (input.version !== undefined) {
+      const n = Number(input.version);
+      if (!Number.isInteger(n) || n < 0) return errorJson("نسخهٔ تسک نامعتبر است", 400);
+      expectedVersion = n;
+    }
+
+    const result = runTx(() => {
+      const changed = setCompletionCore(
+        user.id,
+        id,
+        input.date as string,
+        input.done as boolean,
+        expectedVersion,
+      );
+      if (changed.changed) bumpUserDashboards(user.id);
+      return changed;
+    });
+    return json({ ok: true, changed: result.changed, version: result.version });
+  } catch (error) {
+    const response = taskErrorResponse(error);
+    if (response) return response;
+    throw error;
+  }
 }
 
-// حذف: scope=today فقط همان روز | scope=all از آن روز به بعد (برای تسک‌های روزانه)
+// DELETE: scope=today فقط همان روز | scope=all از آن روز به بعد (برای تسک‌های روزانه)
 export async function DELETE(req: Request, ctx: Ctx) {
-  const task = await loadTask(ctx);
-  if (!task) return Response.json({ error: "تسک پیدا نشد" }, { status: 404 });
+  const auth = await requireApiUser(req);
+  if ("response" in auth) return auth.response;
+  const user = auth.user;
+
+  const id = parseTaskId((await ctx.params).id);
+  if (!id) return errorJson("تسک پیدا نشد", 404);
+
   const sp = new URL(req.url).searchParams;
   const date = sp.get("date");
-  const scope = sp.get("scope") === "all" ? "all" : "today";
-  if (!isValidDate(date)) return Response.json({ error: "تاریخ نامعتبر است" }, { status: 400 });
-
-  if (task.type === "once") {
-    await db.delete(tasks).where(eq(tasks.id, task.id));
-    return Response.json({ ok: true });
+  const scopeRaw = sp.get("scope");
+  if (!isValidDate(date)) return errorJson("تاریخ نامعتبر است", 400);
+  if (scopeRaw !== null && scopeRaw !== "today" && scopeRaw !== "all") {
+    return errorJson("scope نامعتبر است", 400);
   }
+  const scope = scopeRaw === "all" ? "all" : "today";
 
-  if (scope === "today") {
-    await db.insert(taskExclusions).values({ taskId: task.id, date }).onConflictDoNothing();
-    await db
-      .delete(taskCompletions)
-      .where(and(eq(taskCompletions.taskId, task.id), eq(taskCompletions.date, date)));
-    return Response.json({ ok: true });
+  try {
+    runTx(() => {
+      deleteTaskCore(user.id, id, date, scope);
+      bumpUserDashboards(user.id);
+    });
+  } catch (error) {
+    const response = taskErrorResponse(error);
+    if (response) return response;
+    throw error;
   }
-
-  // all: از این روز به بعد دیگر ساخته نشود
-  if (date <= task.startDate) {
-    await db.delete(tasks).where(eq(tasks.id, task.id));
-  } else {
-    await db.update(tasks).set({ endDate: date }).where(eq(tasks.id, task.id));
-    // تاریخچه گذشته حفظ می‌شود؛ فقط تکمیل‌های این روز و بعد پاک می‌شوند
-    await db
-      .delete(taskCompletions)
-      .where(and(eq(taskCompletions.taskId, task.id), gte(taskCompletions.date, date)));
-  }
-  return Response.json({ ok: true });
+  return json({ ok: true });
 }

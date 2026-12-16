@@ -1,17 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { addDays, fa, formatFull, formatMonth, persianMonthId, persianYearId, weekdayIndex } from "@/lib/dates";
-
-export type Stats = Record<string, { total: number; done: number }>;
-
-export const WEEKS = 53;
-
-export function rangeFor(today: string) {
-  const start = addDays(today, -weekdayIndex(today) - (WEEKS - 1) * 7);
-  const end = addDays(start, WEEKS * 7 - 1);
-  return { start, end };
-}
+import { addDays, fa, formatFull, formatMonth, persianMonthId, persianYearId, rangeFor, WEEKS, weekdayIndex } from "@/lib/dates";
+import type { Stats } from "@/lib/stats";
 
 export type IntensityMode = "per-day" | "fixed";
 
@@ -158,7 +149,7 @@ export default function Heatmap({
                           onFocus={() => setActiveDate(day)}
                           onKeyDown={(e) => handleKeyDown(e, day)}
                           onClick={() => onSelect(day)}
-                          className={`heat-cell relative size-(--heat-cell) rounded-[3px] border ${
+                          className={`heat-cell relative size-(--heat-cell) rounded-[3px] border transition-transform duration-150 ease-out ${
                             selected === day ? "border-accent ring-1 ring-accent" : day === today ? "border-accent" : "border-transparent"
                           } ${future && day !== selected ? "opacity-50" : ""}`}
                           style={{ backgroundColor: colorFor(s, mode, fixedMax), boxShadow: selected === day ? undefined : "var(--heat-shadow)" }}
