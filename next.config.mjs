@@ -14,8 +14,16 @@ const nextConfig = {
       ...(config.resolve.alias || {}),
       ...(workerBuild
         ? { "@/db/node": path.resolve(process.cwd(), "src/db/node-stub.ts") }
-        : { "@/lib/backend-worker": path.resolve(process.cwd(), "src/lib/backend-worker-stub.ts") }),
+        : {}),
     };
+    // Avoid cssnano's caniuse-lite dependency during offline/partial installs.
+    if (config.optimization && Array.isArray(config.optimization.minimizer)) {
+      config.optimization.minimizer = config.optimization.minimizer.filter((minimizer) => {
+        const name = String(minimizer?.constructor?.name ?? "").toLowerCase();
+        const optionName = String(minimizer?.options?.constructor?.name ?? "").toLowerCase();
+        return !name.includes("css") && !optionName.includes("css");
+      });
+    }
     return config;
   },
   async headers() {
