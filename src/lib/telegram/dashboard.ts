@@ -142,6 +142,10 @@ function buildDay(
   for (const task of visible) {
     rows.push([
       {
+        text: "🗑",
+        callback_data: cbAskDelete(task.id, date, row.viewEpoch),
+      },
+      {
         text: `${task.done ? "✅" : "⬜"} ${truncate(normalizeTitle(task.title), MAX_BUTTON_TITLE)}`,
         callback_data: cbToggle(
           task.id,
@@ -150,10 +154,6 @@ function buildDay(
           task.version,
           row.viewEpoch,
         ),
-      },
-      {
-        text: "🗑",
-        callback_data: cbAskDelete(task.id, date, row.viewEpoch),
       },
     ]);
   }
