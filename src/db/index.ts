@@ -26,8 +26,7 @@ sqlite.pragma("foreign_keys = OFF");
 migrate(sqlite);
 sqlite.pragma("foreign_keys = ON");
 
-if (process.env.NODE_ENV !== "production") {
-  globalForDb.__tasksSqlite = sqlite;
-}
+// یک اتصال برای همهٔ route chunkهای همان فرایند؛ مهاجرت هم با BEGIN IMMEDIATE دوباره بررسی می‌شود.
+globalForDb.__tasksSqlite = sqlite;
 
 export const db = drizzle(sqlite);

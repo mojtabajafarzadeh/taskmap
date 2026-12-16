@@ -58,6 +58,19 @@ export const taskExclusions = sqliteTable(
   (t) => [primaryKey({ columns: [t.taskId, t.date] }), index("exclusions_date_idx").on(t.date)],
 );
 
+// نسخهٔ تکمیل هر رخداد؛ مستقل از وجود/نبود تیک و پس از برداشتن تیک باقی می‌ماند.
+export const taskEvents = sqliteTable(
+  "task_events",
+  {
+    taskId: integer("task_id")
+      .notNull()
+      .references(() => tasks.id, { onDelete: "cascade" }),
+    date: text("date").notNull(),
+    version: integer("version").notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.taskId, t.date] })],
+);
+
 // همان پیام داشبورد ربات برای هر چت؛ ربات با هر کلیک همین پیام را ویرایش می‌کند.
 export const dashboardMessages = sqliteTable(
   "dashboard_messages",
@@ -67,9 +80,15 @@ export const dashboardMessages = sqliteTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     chatId: integer("chat_id").notNull(),
-    messageId: integer("message_id").notNull(),
+    messageId: integer("message_id"),
     selectedDate: text("selected_date").notNull(),
+    dateMode: text("date_mode").notNull().default("fixed"),
     view: text("view").notNull().default("day"),
+    page: integer("page").notNull().default(0),
+    confirmData: text("confirm_data"),
+    viewEpoch: integer("view_epoch").notNull().default(0),
+    desiredRevision: integer("desired_revision").notNull().default(0),
+    publishedRevision: integer("published_revision").notNull().default(0),
     updatedAt: text("updated_at").notNull().default(sql`(CURRENT_TIMESTAMP)`),
   },
   (t) => [
@@ -78,8 +97,97 @@ export const dashboardMessages = sqliteTable(
   ],
 );
 
-// جلوگیری از اعمال دوبارهٔ Update در retry تلگرام
-export const telegramUpdates = sqliteTable("telegram_updates", {
-  updateId: integer("update_id").primaryKey(),
-  createdAt: text("created_at").notNull().default(sql`(CURRENT_TIMESTAMP)`),
+// دریافت پایدار وبهوک؛ payload پس از پردازش پاک می‌شود و ردیف فقط برای dedup می‌ماند.
+export const telegramInbox = sqliteTable(
+  "telegram_inbox",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    botKey: text("bot_key").notNull(),
+    updateId: integer("update_id").notNull(),
+    chatId: integer("chat_id").notNull(),
+    kind: text("kind").notNull(),
+    payload: text("payload"),
+    status: text("status").notNull().default("pending"),
+    attempts: integer("attempts").notNull().default(0),
+    nextAttemptAt: text("next_attempt_at"),
+    lastError: text("last_error"),
+    createdAt: text("created_at").notNull().default(sql`(CURRENT_TIMESTAMP)`),
+    updatedAt: text("updated_at").notNull().default(sql`(CURRENT_TIMESTAMP)`),
+  },
+  (t) => [
+    uniqueIndex("telegram_inbox_bot_update_idx").on(t.botKey, t.updateId),
+    index("telegram_inbox_status_idx").on(t.status, t.nextAttemptAt),
+    index("telegram_inbox_chat_idx").on(t.chatId, t.id),
+  ],
+);
+
+// یک job ادغام‌شدنی برای هر داشبورد؛ تحویل بیرونی فقط از worker.
+export const telegramOutbox = sqliteTable(
+  "telegram_outbox",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    botKey: text("bot_key").notNull(),
+    dashboardId: integer("dashboard_id")
+      .notNull()
+      .unique()
+      .references(() => dashboardMessages.id, { onDelete: "cascade" }),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    chatId: integer("chat_id").notNull(),
+    desiredRevision: integer("desired_revision").notNull().default(0),
+    status: text("status").notNull().default("ready"),
+    attempts: integer("attempts").notNull().default(0),
+    nextAttemptAt: text("next_attempt_at"),
+    leaseUntil: text("lease_until"),
+    leaseToken: text("lease_token"),
+    attemptStartedAt: text("attempt_started_at"),
+    lastError: text("last_error"),
+    createdAt: text("created_at").notNull().default(sql`(CURRENT_TIMESTAMP)`),
+    updatedAt: text("updated_at").notNull().default(sql`(CURRENT_TIMESTAMP)`),
+  },
+  (t) => [
+    index("telegram_outbox_status_idx").on(t.status, t.nextAttemptAt),
+    index("telegram_outbox_user_idx").on(t.userId),
+  ],
+);
+
+// نشست opaque مینی‌اپ؛ فقط هش توکن در دیتابیس ذخیره می‌شود.
+export const telegramSessions = sqliteTable(
+  "telegram_sessions",
+  {
+    tokenHash: text("token_hash").primaryKey(),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    botKey: text("bot_key").notNull(),
+    createdAt: text("created_at").notNull().default(sql`(CURRENT_TIMESTAMP)`),
+    expiresAt: text("expires_at").notNull(),
+    revokedAt: text("revoked_at"),
+  },
+  (t) => [index("telegram_sessions_user_idx").on(t.userId, t.expiresAt)],
+);
+
+// نتیجهٔ ساخت تسک برای Idempotency-Key همان حساب.
+export const taskOperations = sqliteTable(
+  "task_operations",
+  {
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    opId: text("op_id").notNull(),
+    requestHash: text("request_hash").notNull(),
+    taskId: integer("task_id").references(() => tasks.id, { onDelete: "set null" }),
+    createdAt: text("created_at").notNull().default(sql`(CURRENT_TIMESTAMP)`),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.opId] })],
+);
+
+// ضربان worker برای /api/ready در حالت تلگرام.
+export const workerState = sqliteTable("worker_state", {
+  id: integer("id").primaryKey(),
+  botKey: text("bot_key").notNull(),
+  workerId: text("worker_id").notNull(),
+  startedAt: text("started_at").notNull(),
+  lastHeartbeatAt: text("last_heartbeat_at").notNull(),
 });

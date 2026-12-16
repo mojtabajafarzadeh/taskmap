@@ -1,29 +1,29 @@
 import { countDaysInclusive, isValidDate } from "@/lib/dates";
-import { requireUser } from "@/lib/session";
-import { getStats, MAX_STATS_DAYS, RangeTooLongError } from "@/lib/tasks";
+import { errorJson, json } from "@/lib/http";
+import { requireApiUser } from "@/lib/session";
+import { MAX_STATS_DAYS, RangeTooLongError } from "@/lib/task-types";
+import { getStatsCore } from "@/lib/task-core";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 export async function GET(req: Request) {
-  const user = await requireUser(req);
-  if (!user) {
-    return Response.json({ error: "احراز هویت تلگرام نامعتبر است" }, { status: 401 });
-  }
+  const auth = await requireApiUser(req);
+  if ("response" in auth) return auth.response;
   const sp = new URL(req.url).searchParams;
   const from = sp.get("from");
   const to = sp.get("to");
   if (!isValidDate(from) || !isValidDate(to) || from > to) {
-    return Response.json({ error: "بازه نامعتبر است" }, { status: 400 });
+    return errorJson("بازه نامعتبر است", 400);
   }
   if (countDaysInclusive(from, to) > MAX_STATS_DAYS) {
-    return Response.json({ error: "بازه بیش از ۸۰۰ روز است" }, { status: 400 });
+    return errorJson("بازه بیش از ۸۰۰ روز است", 400);
   }
   try {
-    return Response.json({ stats: await getStats(user.id, from, to) });
+    return json({ stats: getStatsCore(auth.user.id, from, to) });
   } catch (error) {
     if (error instanceof RangeTooLongError) {
-      return Response.json({ error: "بازه بیش از ۸۰۰ روز است" }, { status: 400 });
+      return errorJson("بازه بیش از ۸۰۰ روز است", 400);
     }
     throw error;
   }

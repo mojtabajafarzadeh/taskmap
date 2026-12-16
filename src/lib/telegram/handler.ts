@@ -1,252 +1,320 @@
 import { isValidDate, todayKeyIn } from "@/lib/dates";
-import { withLock } from "@/lib/locks";
 import {
-  deleteTask,
-  getTasksForDate,
+  deleteTaskCore,
+  getTasksForDateCore,
+  toggleToCore,
   TaskNotFoundError,
   TaskNotOnDateError,
-  toggleCompletion,
-} from "@/lib/tasks";
-import { getOrCreateTelegramUser } from "@/lib/users";
-import { answerCallbackQuery } from "./api";
-import { sendFreshDashboard } from "./apply";
+} from "@/lib/task-core";
+import { getOrCreateTelegramUserCore } from "@/lib/user-core";
+import type { CallbackAction } from "./callbacks";
+import { createConfirmData } from "./dashboard";
 import {
-  buildDashboard,
-  buildDeleteConfirm,
-  parseCallbackData,
-  type RenderView,
-} from "./dashboard";
-import {
-  enqueueCustomDashboard,
-  enqueueStoredDashboard,
-} from "./notify";
-import {
+  createDashboardMessage,
   getDashboardMessage,
-  saveDashboardMessage,
-  updateDashboardSelection,
+  parseConfirmData,
+  updateDashboard,
+  type DashboardRow,
 } from "./state";
-import type {
-  TelegramCallbackQuery,
-  TelegramMessage,
-  TelegramUpdate,
-  TelegramUser,
-} from "./types";
 
-function userLockKey(userId: number) {
-  return `telegram-user:${userId}`;
-}
+export type InboxUser = {
+  id: number;
+  username?: string | null;
+  firstName?: string | null;
+};
 
-function profileFrom(from: TelegramUser, chatId: number) {
+export type CommandPayload = {
+  kind: "command";
+  command: string;
+  chatId: number;
+  from: InboxUser;
+};
+
+export type CallbackPayload = {
+  kind: "callback";
+  chatId: number;
+  messageId: number;
+  from: InboxUser;
+  action: CallbackAction;
+};
+
+export type LegacyPayload = {
+  kind: "legacy";
+  chatId: number;
+  messageId: number;
+  from: InboxUser;
+};
+
+export type InboxPayload = CommandPayload | CallbackPayload | LegacyPayload;
+
+function profileFrom(payload: { chatId: number; from: InboxUser }) {
   return {
-    id: from.id,
-    chatId,
-    username: from.username ?? null,
-    firstName: from.first_name ?? null,
+    id: payload.from.id,
+    chatId: payload.chatId,
+    username: payload.from.username ?? null,
+    firstName: payload.from.firstName ?? null,
   };
 }
 
-async function safeAnswer(callbackQueryId: string, text?: string) {
-  try {
-    await answerCallbackQuery(callbackQueryId, text);
-  } catch (error) {
-    console.warn(
-      "[telegram] answerCallbackQuery failed:",
-      error instanceof Error ? error.message : error,
-    );
-  }
+function refreshCurrent(row: DashboardRow) {
+  updateDashboard(row, {});
 }
 
-async function safeSendFresh(
-  userId: number,
-  chatId: number,
-  payload: Awaited<ReturnType<typeof buildDashboard>>,
-  selectedDate: string,
-  view: "day" | "stats",
-) {
-  try {
-    await sendFreshDashboard(userId, chatId, payload, selectedDate, view);
-  } catch (error) {
-    console.error(
-      "[telegram] sending dashboard failed:",
-      error instanceof Error ? error.message : error,
-    );
-  }
+function viewEpochMatches(row: DashboardRow, expected: number) {
+  const epoch = Number.isInteger(expected) && expected >= 0 ? expected : 0;
+  return epoch === row.viewEpoch;
 }
 
-/** ذخیرهٔ وضعیت پیام بعد از تغییر دیتابیس: خطای آن نباید باعث تکرار toggle/delete شود. */
-async function safeSaveAfterMutation(
-  userId: number,
-  chatId: number,
-  messageId: number,
-  date: string,
-) {
-  try {
-    await saveDashboardMessage(userId, chatId, messageId, date, "day");
-  } catch (error) {
-    console.error(
-      "[telegram] saving dashboard state failed:",
-      error instanceof Error ? error.message : error,
-    );
-  }
-}
+function handleCommand(payload: CommandPayload) {
+  const user = getOrCreateTelegramUserCore(profileFrom(payload));
+  const today = todayKeyIn(user.timezone);
+  const row = getDashboardMessage(user.id, payload.chatId);
 
-export async function handleTelegramUpdate(update: TelegramUpdate) {
-  if (update.callback_query) {
-    await handleCallback(update.callback_query);
+  if (payload.command === "/start" || payload.command === "/today") {
+    if (row) {
+      updateDashboard(
+        row,
+        {
+          selectedDate: today,
+          dateMode: "today",
+          view: "day",
+          page: 0,
+          confirmData: null,
+        },
+        { reactivate: true, resetBackoff: true },
+      );
+    } else {
+      createDashboardMessage(
+        user.id,
+        payload.chatId,
+        { selectedDate: today, dateMode: "today", view: "day" },
+        { reactivate: true, resetBackoff: true },
+      );
+    }
     return;
   }
-  if (update.message) {
-    await handleMessage(update.message);
+
+  const view = payload.command === "/help" ? "help" : "settings";
+  if (row) {
+    updateDashboard(row, { view, page: 0, confirmData: null }, { viewChange: true });
+  } else {
+    createDashboardMessage(
+      user.id,
+      payload.chatId,
+      { selectedDate: today, dateMode: "today", view },
+      { reactivate: true },
+    );
   }
 }
 
-async function handleMessage(message: TelegramMessage) {
-  const chat = message.chat;
-  const from = message.from;
-  if (!chat || !from || from.is_bot) return;
-  if (chat.type !== "private") return;
+function handleLegacy(payload: LegacyPayload) {
+  const user = getOrCreateTelegramUserCore(profileFrom(payload));
+  const today = todayKeyIn(user.timezone);
+  const row = getDashboardMessage(user.id, payload.chatId);
+  if (row) {
+    updateDashboard(
+      row,
+      { view: "help", page: 0, confirmData: null },
+      { viewChange: true },
+    );
+  } else {
+    createDashboardMessage(
+      user.id,
+      payload.chatId,
+      { selectedDate: today, dateMode: "today", view: "help" },
+      { reactivate: true },
+    );
+  }
+}
 
-  const text = typeof message.text === "string" ? message.text.trim() : "";
-  if (!text.startsWith("/")) return;
-  const command = text.split(/\s+/, 1)[0].split("@")[0].toLowerCase();
-  if (!["/start", "/today", "/help", "/settings"].includes(command)) return;
+function handleCallback(payload: CallbackPayload) {
+  const user = getOrCreateTelegramUserCore(profileFrom(payload));
+  const today = todayKeyIn(user.timezone);
+  const row = getDashboardMessage(user.id, payload.chatId);
+  if (!row || row.messageId !== payload.messageId) return;
 
-  const user = await getOrCreateTelegramUser(profileFrom(from, chat.id));
+  const action = payload.action;
+  if (action.kind === "legacy") {
+    handleLegacy({
+      kind: "legacy",
+      chatId: payload.chatId,
+      messageId: payload.messageId,
+      from: payload.from,
+    });
+    return;
+  }
 
-  await withLock(userLockKey(user.id), async () => {
-    const today = todayKeyIn(user.timezone);
-    const row = await getDashboardMessage(user.id, chat.id);
+  if (action.kind === "refresh") {
+    updateDashboard(row, {}, { resetBackoff: true });
+    return;
+  }
 
-    if (command === "/start" || command === "/today") {
-      if (row) {
-        await updateDashboardSelection(user.id, chat.id, today, "day");
-        enqueueStoredDashboard(user.id, chat.id);
+  if (!viewEpochMatches(row, action.viewEpoch)) {
+    // دکمهٔ صفحه/نمای قدیمی اجازهٔ تغییر داده ندارد؛ فقط نمای فعلی تازه می‌شود.
+    refreshCurrent(row);
+    return;
+  }
+
+  switch (action.kind) {
+    case "view": {
+      if (action.mode === "today") {
+        updateDashboard(
+          row,
+          { selectedDate: today, dateMode: "today", view: "day", page: 0, confirmData: null },
+          { viewChange: true },
+        );
       } else {
-        const payload = await buildDashboard(user, today, "day");
-        await safeSendFresh(user.id, chat.id, payload, today, "day");
+        updateDashboard(
+          row,
+          { selectedDate: action.date, dateMode: "fixed", view: "day", page: 0, confirmData: null },
+          { viewChange: true },
+        );
       }
       return;
     }
 
-    const view: RenderView = command === "/help" ? "help" : "settings";
-    if (row) {
-      enqueueCustomDashboard(user.id, chat.id, async (u, r) => {
-        const date = isValidDate(r.selectedDate) ? r.selectedDate : todayKeyIn(u.timezone);
-        return buildDashboard(u, date, view);
-      });
-    } else {
-      const payload = await buildDashboard(user, today, view);
-      await safeSendFresh(user.id, chat.id, payload, today, "day");
+    case "page": {
+      const date = action.mode === "today" ? today : action.date;
+      updateDashboard(
+        row,
+        {
+          selectedDate: date,
+          dateMode: action.mode,
+          view: "day",
+          page: action.page,
+          confirmData: null,
+        },
+        { viewChange: true },
+      );
+      return;
     }
-  });
-}
 
-async function handleCallback(cq: TelegramCallbackQuery) {
-  const from = cq.from;
-  const message = cq.message;
-  if (!from || from.is_bot) {
-    await safeAnswer(cq.id);
-    return;
-  }
-  if (!message || !message.chat || message.chat.type !== "private") {
-    await safeAnswer(cq.id, "فقط در چت خصوصی");
-    return;
-  }
+    case "stats":
+    case "help":
+    case "settings": {
+      updateDashboard(
+        row,
+        { view: action.kind, page: 0, confirmData: null },
+        { viewChange: true },
+      );
+      return;
+    }
 
-  const chatId = message.chat.id;
-  const messageId = message.message_id;
-  const action = parseCallbackData(cq.data);
-  if (!action) {
-    await safeAnswer(cq.id, "دکمهٔ نامعتبر");
-    return;
-  }
+    case "cancelDelete": {
+      updateDashboard(
+        row,
+        { view: "day", confirmData: null },
+        { viewChange: true },
+      );
+      return;
+    }
 
-  const user = await getOrCreateTelegramUser(profileFrom(from, chatId));
-
-  await withLock(userLockKey(user.id), async () => {
-    const today = todayKeyIn(user.timezone);
-
-    switch (action.kind) {
-      case "view": {
-        const date = action.date === "today" ? today : action.date;
-        await saveDashboardMessage(user.id, chatId, messageId, date, "day");
-        await safeAnswer(cq.id);
-        enqueueStoredDashboard(user.id, chatId);
+    case "askDelete": {
+      const tasks = getTasksForDateCore(user.id, action.date);
+      if (!tasks.some((t) => t.id === action.taskId)) {
+        refreshCurrent(row);
         return;
       }
+      updateDashboard(
+        row,
+        {
+          selectedDate: action.date,
+          dateMode: "fixed",
+          view: "confirm_delete",
+          confirmData: createConfirmData(action.taskId, action.date, "today"),
+        },
+        { viewChange: true },
+      );
+      return;
+    }
 
-      case "stats": {
-        const row = await getDashboardMessage(user.id, chatId);
-        const date = row && isValidDate(row.selectedDate) ? row.selectedDate : today;
-        await saveDashboardMessage(user.id, chatId, messageId, date, "stats");
-        await safeAnswer(cq.id);
-        enqueueStoredDashboard(user.id, chatId);
-        return;
-      }
-
-      case "toggle": {
-        try {
-          await toggleCompletion(user.id, action.taskId, action.date);
-          await safeSaveAfterMutation(user.id, chatId, messageId, action.date);
-          await safeAnswer(cq.id);
-          enqueueStoredDashboard(user.id, chatId);
-        } catch (error) {
-          if (error instanceof TaskNotFoundError || error instanceof TaskNotOnDateError) {
-            await safeSaveAfterMutation(user.id, chatId, messageId, action.date);
-            await safeAnswer(
-              cq.id,
-              error instanceof TaskNotFoundError
-                ? "این تسک پیدا نشد"
-                : "این تسک در این روز نیست",
-            );
-            enqueueStoredDashboard(user.id, chatId);
-            return;
-          }
-          throw error;
-        }
-        return;
-      }
-
-      case "askDelete": {
-        const tasks = await getTasksForDate(user.id, action.date);
-        if (!tasks.some((t) => t.id === action.taskId)) {
-          await saveDashboardMessage(user.id, chatId, messageId, action.date, "day");
-          await safeAnswer(cq.id, "این تسک در این روز نیست");
-          enqueueStoredDashboard(user.id, chatId);
+    case "toggle": {
+      try {
+        const result = toggleToCore(
+          user.id,
+          action.taskId,
+          action.date,
+          action.targetDone,
+          action.eventVersion,
+        );
+        if (result.stale) {
+          refreshCurrent(row);
           return;
         }
-        await saveDashboardMessage(user.id, chatId, messageId, action.date, "day");
-        await safeAnswer(cq.id);
-        enqueueCustomDashboard(user.id, chatId, async (u) =>
-          buildDeleteConfirm(u, action.taskId, action.date),
+        refreshCurrent(row);
+      } catch (error) {
+        if (error instanceof TaskNotFoundError || error instanceof TaskNotOnDateError) {
+          refreshCurrent(row);
+          return;
+        }
+        throw error;
+      }
+      return;
+    }
+
+    case "confirmDelete": {
+      const confirm = parseConfirmData(row.confirmData);
+      const nowSec = Math.floor(Date.now() / 1000);
+      if (
+        !confirm ||
+        confirm.expiresAt <= nowSec ||
+        confirm.taskId !== action.taskId ||
+        confirm.date !== action.date
+      ) {
+        updateDashboard(
+          row,
+          { view: "day", confirmData: null },
+          { viewChange: true },
         );
         return;
       }
-
-      case "confirmDelete": {
-        try {
-          await deleteTask(user.id, action.taskId, action.date, action.scope);
-          await safeSaveAfterMutation(user.id, chatId, messageId, action.date);
-          await safeAnswer(cq.id);
-          enqueueStoredDashboard(user.id, chatId);
-        } catch (error) {
-          if (error instanceof TaskNotFoundError || error instanceof TaskNotOnDateError) {
-            await safeSaveAfterMutation(user.id, chatId, messageId, action.date);
-            await safeAnswer(cq.id, "این تسک دیگر وجود ندارد");
-            enqueueStoredDashboard(user.id, chatId);
-            return;
-          }
-          throw error;
+      const tasks = getTasksForDateCore(user.id, confirm.date);
+      const task = tasks.find((t) => t.id === confirm.taskId);
+      if (!task || (task.type !== "daily" && action.scope !== "today")) {
+        updateDashboard(
+          row,
+          { view: "day", confirmData: null },
+          { viewChange: true },
+        );
+        return;
+      }
+      try {
+        deleteTaskCore(user.id, confirm.taskId, confirm.date, action.scope);
+      } catch (error) {
+        if (error instanceof TaskNotFoundError || error instanceof TaskNotOnDateError) {
+          updateDashboard(
+            row,
+            { view: "day", confirmData: null },
+            { viewChange: true },
+          );
+          return;
         }
-        return;
+        throw error;
       }
-
-      case "cancelDelete": {
-        await saveDashboardMessage(user.id, chatId, messageId, action.date, "day");
-        await safeAnswer(cq.id);
-        enqueueStoredDashboard(user.id, chatId);
-        return;
-      }
+      updateDashboard(
+        row,
+        {
+          selectedDate: confirm.date,
+          dateMode: "fixed",
+          view: "day",
+          confirmData: null,
+        },
+        { viewChange: true },
+      );
+      return;
     }
-  });
+  }
+}
+
+/** فقط تغییر محلی؛ هیچ HTTP/تلگرام داخل تراکنش worker انجام نمی‌شود. */
+export function handleInboxAction(payload: InboxPayload) {
+  if (payload.kind === "command") {
+    handleCommand(payload);
+    return;
+  }
+  if (payload.kind === "legacy") {
+    handleLegacy(payload);
+    return;
+  }
+  handleCallback(payload);
 }

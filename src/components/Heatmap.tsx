@@ -149,7 +149,7 @@ export default function Heatmap({
                           onFocus={() => setActiveDate(day)}
                           onKeyDown={(e) => handleKeyDown(e, day)}
                           onClick={() => onSelect(day)}
-                          className={`heat-cell relative size-(--heat-cell) rounded-[3px] border ${
+                          className={`heat-cell relative size-(--heat-cell) rounded-[3px] border transition-transform duration-150 ease-out ${
                             selected === day ? "border-accent ring-1 ring-accent" : day === today ? "border-accent" : "border-transparent"
                           } ${future && day !== selected ? "opacity-50" : ""}`}
                           style={{ backgroundColor: colorFor(s, mode, fixedMax), boxShadow: selected === day ? undefined : "var(--heat-shadow)" }}

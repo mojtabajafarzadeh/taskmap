@@ -1,88 +1,84 @@
 import { isValidTimeZone, todayKeyIn } from "@/lib/dates";
-import { requireUser } from "@/lib/session";
-import { moveDashboardsFromDate } from "@/lib/telegram/state";
-import { scheduleDashboardRefresh } from "@/lib/telegram/notify";
-import {
-  parseSettings,
-  publicUser,
-  updateUser,
-  type TaskSettings,
-} from "@/lib/users";
+import { errorJson, InvalidJsonError, json, PayloadTooLargeError, readJsonLimited } from "@/lib/http";
+import { requireApiUser } from "@/lib/session";
+import { bumpUserDashboards } from "@/lib/telegram/state";
+import { runTx } from "@/lib/tx";
+import { patchUserCore, publicUser, type TaskSettings } from "@/lib/user-core";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 export async function GET(req: Request) {
-  const user = await requireUser(req);
-  if (!user) {
-    return Response.json({ error: "احراز هویت تلگرام نامعتبر است" }, { status: 401 });
-  }
-  return Response.json({
+  const auth = await requireApiUser(req);
+  if ("response" in auth) return auth.response;
+  const user = auth.user;
+  return json({
     user: publicUser(user),
     today: todayKeyIn(user.timezone),
   });
 }
 
 export async function PATCH(req: Request) {
-  const user = await requireUser(req);
-  if (!user) {
-    return Response.json({ error: "احراز هویت تلگرام نامعتبر است" }, { status: 401 });
-  }
-  const body = await req.json().catch(() => null);
-  if (!body || typeof body !== "object") {
-    return Response.json({ error: "درخواست نامعتبر است" }, { status: 400 });
-  }
+  const auth = await requireApiUser(req);
+  if ("response" in auth) return auth.response;
+  const user = auth.user;
 
-  const patch: { timezone?: string; settings?: TaskSettings } = {};
+  let body: unknown;
+  try {
+    body = await readJsonLimited(req, 16384);
+  } catch (error) {
+    if (error instanceof PayloadTooLargeError) return errorJson("payload too large", 413);
+    if (error instanceof InvalidJsonError) return errorJson("invalid json", 400);
+    throw error;
+  }
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return errorJson("درخواست نامعتبر است", 400);
+  }
+  const input = body as Record<string, unknown>;
 
-  if (body.timezone !== undefined) {
-    if (!isValidTimeZone(body.timezone)) {
-      return Response.json({ error: "منطقهٔ زمانی نامعتبر است" }, { status: 400 });
+  const patch: { timezone?: string; settings?: Partial<TaskSettings> } = {};
+  if (input.timezone !== undefined) {
+    if (!isValidTimeZone(input.timezone)) {
+      return errorJson("منطقهٔ زمانی نامعتبر است", 400);
     }
-    patch.timezone = body.timezone;
+    patch.timezone = input.timezone;
   }
 
-  if (body.settings !== undefined) {
-    if (!body.settings || typeof body.settings !== "object") {
-      return Response.json({ error: "تنظیمات نامعتبر است" }, { status: 400 });
+  if (input.settings !== undefined) {
+    if (!input.settings || typeof input.settings !== "object" || Array.isArray(input.settings)) {
+      return errorJson("تنظیمات نامعتبر است", 400);
     }
-    const next = parseSettings(user.settings);
-    if (body.settings.intensityMode !== undefined) {
-      if (body.settings.intensityMode !== "per-day" && body.settings.intensityMode !== "fixed") {
-        return Response.json({ error: "تنظیمات نامعتبر است" }, { status: 400 });
+    const settings = input.settings as Record<string, unknown>;
+    const settingsPatch: Partial<TaskSettings> = {};
+    if (settings.intensityMode !== undefined) {
+      if (settings.intensityMode !== "per-day" && settings.intensityMode !== "fixed") {
+        return errorJson("تنظیمات نامعتبر است", 400);
       }
-      next.intensityMode = body.settings.intensityMode;
+      settingsPatch.intensityMode = settings.intensityMode;
     }
-    if (body.settings.fixedMax !== undefined) {
-      const n = Number(body.settings.fixedMax);
+    if (settings.fixedMax !== undefined) {
+      const n = Number(settings.fixedMax);
       if (!Number.isInteger(n) || n < 1 || n > 1_000_000) {
-        return Response.json({ error: "تنظیمات نامعتبر است" }, { status: 400 });
+        return errorJson("تنظیمات نامعتبر است", 400);
       }
-      next.fixedMax = n;
+      settingsPatch.fixedMax = n;
     }
-    patch.settings = next;
+    if (Object.keys(settingsPatch).length > 0) patch.settings = settingsPatch;
   }
 
   if (patch.timezone === undefined && patch.settings === undefined) {
-    return Response.json({ error: "درخواست نامعتبر است" }, { status: 400 });
+    return errorJson("درخواست نامعتبر است", 400);
   }
 
-  const oldToday = todayKeyIn(user.timezone);
-  const updated = await updateUser(user.id, patch);
-  if (!updated) {
-    return Response.json({ error: "کاربر پیدا نشد" }, { status: 404 });
-  }
-  const newToday = todayKeyIn(updated.timezone);
-  if (oldToday !== newToday) {
-    await moveDashboardsFromDate(user.id, oldToday, newToday);
-  }
+  const updated = runTx(() => {
+    const row = patchUserCore(user.id, patch);
+    if (row) bumpUserDashboards(user.id);
+    return row;
+  });
+  if (!updated) return errorJson("کاربر پیدا نشد", 404);
 
-  void scheduleDashboardRefresh(user.id).catch((error) =>
-    console.error("[telegram] refresh failed:", error instanceof Error ? error.message : error),
-  );
-
-  return Response.json({
+  return json({
     user: publicUser(updated),
-    today: newToday,
+    today: todayKeyIn(updated.timezone),
   });
 }

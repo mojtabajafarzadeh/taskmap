@@ -1,30 +1,37 @@
-import { authenticateInitData, isTelegramMode } from "./auth";
-import { getOrCreateLocalUser, getOrCreateTelegramUser, type UserRow } from "./users";
+import { getConfig } from "./config";
+import { errorJson } from "./http";
+import { getOrCreateLocalUser, getUserById, type UserRow } from "./users";
+import { getUserIdBySessionToken } from "./telegram/sessions";
+
+export type ApiAuth = { user: UserRow } | { response: Response };
+
+function bearerToken(req: Request) {
+  const header = req.headers.get("authorization");
+  if (!header) return null;
+  const match = /^Bearer\s+(.+)$/i.exec(header.trim());
+  return match ? match[1].trim() : null;
+}
 
 /**
- * کاربر درخواست را برمی‌گرداند:
- * - حالت محلی (بدون توکن ربات): کاربر محلی، بدون احراز هویت.
- * - حالت تلگرام: initData معتبر الزامی است؛ کاربر بر اساس telegram id تأییدشده پیدا/ساخته می‌شود.
+ * احراز هویت API:
+ * - حالت محلی: کاربر محلی بدون احراز هویت.
+ * - حالت تلگرام: فقط Bearer نشست opaque معتبر؛ initData فقط برای /api/telegram/session.
+ * - پیکربندی ناقص: 503، و هرگز بازگشت بی‌صدا به حالت محلی.
  */
-export async function requireUser(req: Request): Promise<UserRow | null> {
-  if (!isTelegramMode()) return getOrCreateLocalUser();
-
-  const result = authenticateInitData(req);
-  if (!result.ok || !result.data) {
-    console.warn("[auth] rejected Mini App request:", result.reason ?? "invalid init data");
-    return null;
+export async function requireApiUser(req: Request): Promise<ApiAuth> {
+  const config = getConfig();
+  if (config.error) {
+    return { response: errorJson("پیکربندی سرور کامل نیست", 503) };
+  }
+  if (config.mode === "local") {
+    return { user: await getOrCreateLocalUser() };
   }
 
-  const init = result.data;
-  if (init.chatType && init.chatType !== "private" && init.chatType !== "sender") {
-    console.warn("[auth] rejected non-private Mini App launch:", init.chatType);
-    return null;
-  }
-
-  return getOrCreateTelegramUser({
-    id: init.user.id,
-    chatId: init.user.id,
-    username: init.user.username ?? null,
-    firstName: init.user.firstName || null,
-  });
+  const token = bearerToken(req);
+  if (!token) return { response: errorJson("نشست تلگرام نامعتبر است", 401) };
+  const userId = getUserIdBySessionToken(token, config.botKey);
+  if (!userId) return { response: errorJson("نشست تلگرام منقضی شده است", 401) };
+  const user = await getUserById(userId);
+  if (!user) return { response: errorJson("نشست تلگرام نامعتبر است", 401) };
+  return { user };
 }

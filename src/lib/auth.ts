@@ -1,6 +1,7 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 
 const MAX_INIT_DATA_LENGTH = 16384;
+const MAX_FUTURE_SKEW_SECONDS = 60;
 
 export class InitDataError extends Error {
   reason: string;
@@ -29,38 +30,19 @@ export type ValidatedInitData = {
   chatInstance?: string;
 };
 
-/** حالت تلگرام وقتی توکن ربات تنظیم شده باشد؛ وگرنه حالت محلی تک‌کاربره است. */
-export function isTelegramMode() {
-  return Boolean(process.env.TELEGRAM_BOT_TOKEN?.trim());
-}
-
-export function getBotToken() {
-  const token = process.env.TELEGRAM_BOT_TOKEN?.trim();
-  if (!token) throw new Error("TELEGRAM_BOT_TOKEN is not configured");
-  return token;
-}
-
-export function getWebhookSecret() {
-  return process.env.TELEGRAM_WEBHOOK_SECRET?.trim() ?? "";
-}
-
-function getMaxInitDataAge() {
-  const raw = process.env.TELEGRAM_INIT_DATA_MAX_AGE;
-  if (raw === undefined || raw === "") return 86400;
-  const n = Number(raw);
-  return Number.isFinite(n) && n >= 0 ? n : 86400;
-}
-
-function hashString(value: string) {
-  return createHash("sha256").update(value).digest();
-}
+export type ValidateInitDataOptions = {
+  botToken: string;
+  maxAgeSeconds?: number;
+  now?: Date;
+};
 
 export function safeEqualString(a: string, b: string) {
-  return timingSafeEqual(hashString(a), hashString(b));
+  const left = createHash("sha256").update(a).digest();
+  const right = createHash("sha256").update(b).digest();
+  return timingSafeEqual(left, right);
 }
 
-export function verifyWebhookSecret(header: string | null) {
-  const secret = getWebhookSecret();
+export function verifyWebhookSecret(header: string | null, secret: string) {
   if (!secret || !header) return false;
   return safeEqualString(header, secret);
 }
@@ -70,11 +52,15 @@ export function verifyWebhookSecret(header: string | null) {
  * secret_key = HMAC_SHA256(key="WebAppData", data=bot_token)
  * hash = HMAC_SHA256(key=secret_key, data=data_check_string)
  * data_check_string = همهٔ فیلدها به‌جز hash، مرتب‌شده و با \n
+ * کلید تکراری، طول بیش از حد، auth_date قدیمی‌تر از maxAge و بیش از ۶۰ ثانیه
+ * جلوتر از ساعت سرور رد می‌شوند.
  */
 export function validateInitData(
   rawInitData: string,
-  options: { maxAgeSeconds?: number; now?: Date } = {},
+  options: ValidateInitDataOptions,
 ): ValidatedInitData {
+  const { botToken, maxAgeSeconds = 300, now = new Date() } = options;
+  if (!botToken) throw new InitDataError("bot token is missing");
   if (
     typeof rawInitData !== "string" ||
     rawInitData.length === 0 ||
@@ -84,6 +70,13 @@ export function validateInitData(
   }
 
   const params = new URLSearchParams(rawInitData);
+  const entries = [...params.entries()];
+  const keys = new Set<string>();
+  for (const [key] of entries) {
+    if (keys.has(key)) throw new InitDataError("duplicate init data key");
+    keys.add(key);
+  }
+
   const hash = params.get("hash");
   if (!hash || !/^[0-9a-f]{64}$/i.test(hash)) {
     throw new InitDataError("hash is missing or invalid");
@@ -95,14 +88,14 @@ export function validateInitData(
   }
 
   const pairs: string[] = [];
-  for (const [key, value] of params.entries()) {
+  for (const [key, value] of entries) {
     if (key === "hash") continue;
     pairs.push(`${key}=${value}`);
   }
   pairs.sort();
   const dataCheckString = pairs.join("\n");
 
-  const secretKey = createHmac("sha256", "WebAppData").update(getBotToken()).digest();
+  const secretKey = createHmac("sha256", "WebAppData").update(botToken).digest();
   const computed = createHmac("sha256", secretKey).update(dataCheckString).digest("hex");
   const computedBuf = Buffer.from(computed, "hex");
   const hashBuf = Buffer.from(hash, "hex");
@@ -110,10 +103,15 @@ export function validateInitData(
     throw new InitDataError("signature is invalid");
   }
 
-  const maxAge = options.maxAgeSeconds ?? getMaxInitDataAge();
   const authDate = Number(authDateRaw);
-  const nowSec = Math.floor((options.now ?? new Date()).getTime() / 1000);
-  if (maxAge > 0 && nowSec - authDate > maxAge) {
+  const nowSec = Math.floor(now.getTime() / 1000);
+  if (authDate - nowSec > MAX_FUTURE_SKEW_SECONDS) {
+    throw new InitDataError("auth_date is too far in the future");
+  }
+  if (!Number.isFinite(maxAgeSeconds) || maxAgeSeconds <= 0) {
+    throw new InitDataError("max age must be positive");
+  }
+  if (nowSec - authDate > maxAgeSeconds) {
     throw new InitDataError("init data has expired");
   }
 
@@ -154,24 +152,4 @@ export function getInitDataFromRequest(req: Request): string | null {
   }
   const header = req.headers.get("x-telegram-init-data");
   return header ? header.trim() : null;
-}
-
-export type InitAuthResult = {
-  ok: boolean;
-  data?: ValidatedInitData;
-  reason?: string;
-};
-
-export function authenticateInitData(req: Request): InitAuthResult {
-  if (!isTelegramMode()) return { ok: false, reason: "telegram mode is off" };
-  const raw = getInitDataFromRequest(req);
-  if (!raw) return { ok: false, reason: "missing init data" };
-  try {
-    return { ok: true, data: validateInitData(raw) };
-  } catch (error) {
-    return {
-      ok: false,
-      reason: error instanceof InitDataError ? error.reason : "invalid init data",
-    };
-  }
 }

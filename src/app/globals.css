@@ -164,6 +164,22 @@
   --heat-4: #39d353;
 }
 
+@media (min-width: 64rem) {
+  html {
+    /* Reserve the vertical scrollbar's space so selecting a day with a
+       different list height never shifts/resizes the page horizontally. */
+    scrollbar-gutter: stable;
+  }
+}
+
+@supports not (scrollbar-gutter: stable) {
+  @media (min-width: 64rem) {
+    html {
+      overflow-y: scroll;
+    }
+  }
+}
+
 body {
   background-color: var(--bg-canvas);
   color: var(--fg-default);
@@ -217,7 +233,16 @@ input::placeholder {
   }
 }
 
-.heat-cell:focus {
+@media (min-width: 64rem) and (hover: hover) and (pointer: fine) {
+  .heat-cell:hover {
+    z-index: 10;
+    transform: scale(1.25);
+    outline: 1px solid var(--fg-muted);
+    outline-offset: 0;
+  }
+}
+
+.heat-cell:focus-visible {
   z-index: 10;
   outline: 2px solid var(--accent);
   outline-offset: 1px;

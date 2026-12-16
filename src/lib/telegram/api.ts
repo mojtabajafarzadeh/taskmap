@@ -1,7 +1,6 @@
-import { getBotToken } from "@/lib/auth";
+import { getConfig } from "@/lib/config";
 import type { InlineKeyboardMarkup, TelegramSentMessage } from "./types";
 
-const API_BASE = (process.env.TELEGRAM_API_BASE ?? "https://api.telegram.org").replace(/\/+$/, "");
 const REQUEST_TIMEOUT_MS = 8000;
 
 type TelegramResponse<T> = {
@@ -86,18 +85,36 @@ export function isChatUnavailableError(error: unknown) {
   );
 }
 
+function botMethodUrl(method: string) {
+  const config = getConfig();
+  if (config.error || !config.botToken) throw new TelegramApiError(method, 0, "config is not ready");
+  const prefix = config.testEnvironment ? "test/" : "";
+  return `${config.apiBase}/bot${config.botToken}/${prefix}${method}`;
+}
+
 async function callTelegram<T>(method: string, params: Record<string, unknown>): Promise<T> {
-  const token = getBotToken();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   try {
-    const res = await fetch(`${API_BASE}/bot${token}/${method}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(params),
-      cache: "no-store",
-      signal: controller.signal,
-    });
+    let res: Response;
+    try {
+      res = await fetch(botMethodUrl(method), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(params),
+        cache: "no-store",
+        signal: controller.signal,
+      });
+    } catch (error) {
+      if (error instanceof TelegramApiError) throw error;
+      const message =
+        error instanceof Error && error.name === "AbortError"
+          ? "request timeout"
+          : error instanceof Error
+            ? error.message
+            : "network error";
+      throw new TelegramApiError(method, 0, message);
+    }
     const data = (await res.json().catch(() => null)) as TelegramResponse<T> | null;
     if (!data || data.ok !== true) {
       const code = data?.error_code ?? res.status;
@@ -137,17 +154,5 @@ export async function editMessageText(
     parse_mode: "HTML",
     link_preview_options: { is_disabled: true },
     ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
-  });
-}
-
-export async function answerCallbackQuery(
-  callbackQueryId: string,
-  text?: string,
-  showAlert = false,
-) {
-  return callTelegram<boolean>("answerCallbackQuery", {
-    callback_query_id: callbackQueryId,
-    ...(text ? { text: text.slice(0, 200) } : {}),
-    ...(showAlert ? { show_alert: true } : {}),
   });
 }

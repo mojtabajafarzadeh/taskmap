@@ -5,48 +5,51 @@ const token = process.env.TELEGRAM_BOT_TOKEN?.trim();
 const secret = process.env.TELEGRAM_WEBHOOK_SECRET?.trim();
 const webAppUrlRaw = process.env.TELEGRAM_WEBAPP_URL?.trim();
 const webhookUrlRaw = process.env.TELEGRAM_WEBHOOK_URL?.trim();
-const allowHttp = process.env.TELEGRAM_ALLOW_HTTP === "1";
+const mode = process.env.TASKMAP_MODE?.trim();
+const testEnvironment = process.env.TELEGRAM_TEST_ENV === "1";
+const expectedBotUsername = (process.env.TELEGRAM_BOT_USERNAME?.trim() ?? "").replace(/^@/, "");
 
 function fail(message) {
   console.error(`Error: ${message}`);
   process.exit(1);
 }
 
+if (mode !== "telegram") {
+  fail("TASKMAP_MODE=telegram is required for setup (local mode has no webhook)");
+}
 if (!token) fail("TELEGRAM_BOT_TOKEN is required");
+if (!/^\d+:[A-Za-z0-9_-]+$/.test(token)) fail("TELEGRAM_BOT_TOKEN has an invalid format");
 if (!secret) fail("TELEGRAM_WEBHOOK_SECRET is required");
 if (!/^[A-Za-z0-9_-]{1,256}$/.test(secret)) {
   fail("TELEGRAM_WEBHOOK_SECRET must use only A-Z a-z 0-9 _ - (1-256 characters)");
 }
 if (!webAppUrlRaw) fail("TELEGRAM_WEBAPP_URL is required");
 
-let webAppUrl;
-try {
-  webAppUrl = new URL(webAppUrlRaw);
-} catch {
-  fail("TELEGRAM_WEBAPP_URL is not a valid URL");
-}
-if (webAppUrl.protocol !== "https:" && !(allowHttp && webAppUrl.protocol === "http:")) {
-  fail(
-    "TELEGRAM_WEBAPP_URL must be an HTTPS URL (set TELEGRAM_ALLOW_HTTP=1 only for the Telegram test environment)",
-  );
+function parseHttpsUrl(raw, label) {
+  let url;
+  try {
+    url = new URL(raw);
+  } catch {
+    fail(`${label} is not a valid URL`);
+  }
+  if (url.protocol !== "https:" && !(testEnvironment && url.protocol === "http:")) {
+    fail(
+      `${label} must be HTTPS (set TELEGRAM_TEST_ENV=1 only for the Telegram test environment; HTTP alone is not enough)`,
+    );
+  }
+  return url;
 }
 
-let webhookUrl;
-try {
-  webhookUrl = webhookUrlRaw
-    ? new URL(webhookUrlRaw)
-    : new URL("/api/telegram/webhook", webAppUrl);
-} catch {
-  fail("TELEGRAM_WEBHOOK_URL / TELEGRAM_WEBAPP_URL produced an invalid webhook URL");
-}
-if (webhookUrl.protocol !== "https:" && !(allowHttp && webhookUrl.protocol === "http:")) {
-  fail(
-    "The webhook URL must be HTTPS (set TELEGRAM_ALLOW_HTTP=1 only for the Telegram test environment)",
-  );
-}
+const webAppUrl = parseHttpsUrl(webAppUrlRaw, "TELEGRAM_WEBAPP_URL");
+const webhookUrl = webhookUrlRaw
+  ? parseHttpsUrl(webhookUrlRaw, "TELEGRAM_WEBHOOK_URL")
+  : new URL("/api/telegram/webhook", webAppUrl);
+const readyUrl = new URL("/api/ready", webAppUrl);
+const apiBaseUrl = parseHttpsUrl(apiBase, "TELEGRAM_API_BASE");
 
 async function call(method, params = {}) {
-  const res = await fetch(`${apiBase}/bot${token}/${method}`, {
+  const methodPath = testEnvironment ? `test/${method}` : method;
+  const res = await fetch(`${apiBaseUrl.toString()}/bot${token}/${methodPath}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(params),
@@ -59,13 +62,27 @@ async function call(method, params = {}) {
   return data.result;
 }
 
+const readyRes = await fetch(readyUrl, { signal: AbortSignal.timeout(15000) });
+const readyData = await readyRes.json().catch(() => null);
+if (!readyRes.ok || !readyData?.ok) {
+  fail(
+    `Server readiness failed at ${readyUrl.toString()} (HTTP ${readyRes.status}); fix config/migrations/worker before setting the webhook`,
+  );
+}
+console.log(`Server ready: ${readyUrl.toString()}`);
+
 const me = await call("getMe");
-console.log(`Bot: @${me.username ?? me.id}`);
+const botUsername = me.username ?? "";
+if (expectedBotUsername && botUsername && botUsername !== expectedBotUsername) {
+  fail("TELEGRAM_BOT_USERNAME does not match getMe; check the bot token");
+}
+console.log(`Bot: @${botUsername || me.id}`);
 
 await call("setWebhook", {
   url: webhookUrl.toString(),
   secret_token: secret,
   allowed_updates: ["message", "callback_query"],
+  max_connections: 1,
   drop_pending_updates: process.argv.includes("--drop-pending"),
 });
 console.log(`Webhook set: ${webhookUrl.toString()}`);
@@ -101,7 +118,11 @@ console.log("Webhook info:", {
   url: info.url,
   pending_update_count: info.pending_update_count,
   last_error_message: info.last_error_message,
+  allowed_updates: info.allowed_updates,
 });
+if (info.url !== webhookUrl.toString()) {
+  console.warn("Warning: reported webhook URL differs from the configured webhook URL.");
+}
 
 console.log("\nNext steps in @BotFather:");
 console.log("1. /mybots → your bot → Bot Settings → Configure Mini App → Enable Mini App.");
@@ -111,6 +132,6 @@ console.log(
 );
 if (!process.env.TELEGRAM_BOT_USERNAME) {
   console.log(
-    `4. Optional: set TELEGRAM_BOT_USERNAME=${me.username ?? "your_bot"} so the browser gate can link to the bot.`,
+    `4. Optional: set TELEGRAM_BOT_USERNAME=${botUsername || "your_bot"} so the browser gate can link to the bot.`,
   );
 }
