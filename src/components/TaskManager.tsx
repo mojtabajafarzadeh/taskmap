@@ -54,6 +54,7 @@ export default function TaskManager({ telegramMode = false, botUsername = null }
   const [editError, setEditError] = useState("");
   const [savingEdit, setSavingEdit] = useState(false);
   const [showGuide, setShowGuide] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
   const [deleteError, setDeleteError] = useState("");
   const [deleting, setDeleting] = useState(false);
   const [intensityMode, setIntensityMode] = useState<IntensityMode>("per-day");
@@ -241,9 +242,7 @@ export default function TaskManager({ telegramMode = false, botUsername = null }
         titleInputRef.current?.scrollIntoView({ block: "center" });
       }, 120);
     } else if (params.action === "settings") {
-      window.setTimeout(() => {
-        document.getElementById("activity-section")?.scrollIntoView({ block: "start" });
-      }, 120);
+      window.setTimeout(() => setShowSettings(true), 120);
     } else if (params.action === "guide") {
       window.setTimeout(() => setShowGuide(true), 120);
     }
@@ -253,12 +252,16 @@ export default function TaskManager({ telegramMode = false, botUsername = null }
   useEffect(() => {
     const back = getTelegramWebApp()?.BackButton;
     if (!back) return;
-    const visible = Boolean(askTypeDate || toDelete || showGuide || editTarget);
+    const visible = Boolean(askTypeDate || toDelete || showGuide || showSettings || editTarget);
     if (!visible) {
       back.hide();
       return;
     }
     const onBack = () => {
+      if (showSettings) {
+        setShowSettings(false);
+        return;
+      }
       if (showGuide) {
         setShowGuide(false);
         return;
@@ -278,7 +281,7 @@ export default function TaskManager({ telegramMode = false, botUsername = null }
     return () => {
       back.offClick(onBack);
     };
-  }, [askTypeDate, toDelete, deleting, showGuide, editTarget, savingEdit]);
+  }, [askTypeDate, toDelete, deleting, showGuide, showSettings, editTarget, savingEdit]);
 
   const loadStats = useCallback(async (t: string) => {
     const seq = ++statsSeq.current;
@@ -715,6 +718,16 @@ export default function TaskManager({ telegramMode = false, botUsername = null }
           >
             <span className="whitespace-nowrap">راهنما</span>
           </button>
+          <button
+            type="button"
+            onClick={() => setShowSettings(true)}
+            aria-label="تنظیمات"
+            aria-haspopup="dialog"
+            title="تنظیمات"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-md border border-btn-secondary-border bg-btn-secondary px-2.5 text-sm font-semibold text-fg hover:bg-btn-secondary-hover"
+          >
+            <span className="whitespace-nowrap">تنظیمات</span>
+          </button>
           <PwaInstall />
           <ThemeToggle />
         </div>
@@ -776,7 +789,7 @@ export default function TaskManager({ telegramMode = false, botUsername = null }
               dir="auto"
               aria-label="عنوان تسک جدید"
               placeholder="تسک جدید..."
-              className="min-h-11 min-w-0 flex-1 rounded-md border border-border bg-input px-3 py-2 text-base text-fg outline-none focus:border-accent focus:ring-[3px] focus:ring-accent/30 sm:text-sm"
+              className="min-h-11 min-w-0 flex-1 rounded-md border border-border bg-input px-3 py-2 text-right text-base text-fg outline-none focus:border-accent focus:ring-[3px] focus:ring-accent/30 sm:text-sm"
             />
             <button
               type="submit"
@@ -872,72 +885,35 @@ export default function TaskManager({ telegramMode = false, botUsername = null }
       <section id="activity-section" className="min-w-0 scroll-mt-4 rounded-md border border-border bg-surface p-3 sm:p-4">
         <div className="mb-2 flex flex-col gap-2 sm:mb-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3">
           <h2 className="text-sm font-semibold text-fg">نمای کلی فعالیت‌ها</h2>
-          <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap sm:flex-row-reverse">
-            <div
-              role="group"
-              aria-label="مبنای شدت رنگ"
-              className="grid w-full grid-cols-2 rounded-full border border-border bg-input p-1 sm:w-auto"
-            >
-              <button
-                type="button"
-                aria-pressed={intensityMode === "per-day"}
-                onClick={() => changeIntensityMode("per-day")}
-                className={`min-h-10 rounded-full px-2 py-1 text-xs font-medium transition-colors sm:px-3 ${
-                  intensityMode === "per-day"
-                    ? "bg-btn-primary text-btn-primary-fg"
-                    : "text-fg-muted hover:text-fg"
-                }`}
-              >
-                بر اساس تسک‌های روز
-              </button>
-              <button
-                type="button"
-                aria-pressed={intensityMode === "fixed"}
-                onClick={() => changeIntensityMode("fixed")}
-                className={`min-h-10 rounded-full px-2 py-1 text-xs font-medium transition-colors sm:px-3 ${
-                  intensityMode === "fixed"
-                    ? "bg-btn-primary text-btn-primary-fg"
-                    : "text-fg-muted hover:text-fg"
-                }`}
-              >
-                عدد ثابت
-              </button>
-            </div>
-            <div
-              aria-hidden={intensityMode !== "fixed" ? true : undefined}
-              inert={intensityMode !== "fixed" ? true : undefined}
-              className={`min-w-0 justify-end ${
-                intensityMode === "fixed" ? "flex" : "hidden sm:flex"
-              } sm:w-[13rem] ${
-                intensityMode === "fixed" ? "" : "pointer-events-none"
+          <div
+            role="group"
+            aria-label="مبنای شدت رنگ"
+            className="grid w-full grid-cols-2 rounded-full border border-border bg-input p-1 sm:w-auto"
+          >
+            <button
+              type="button"
+              aria-pressed={intensityMode === "per-day"}
+              onClick={() => changeIntensityMode("per-day")}
+              className={`min-h-10 rounded-full px-2 py-1 text-xs font-medium transition-colors sm:px-3 ${
+                intensityMode === "per-day"
+                  ? "bg-btn-primary text-btn-primary-fg"
+                  : "text-fg-muted hover:text-fg"
               }`}
             >
-              <div
-                className={`transition-[opacity,transform] duration-[180ms] ease-out motion-reduce:transition-none ${
-                  intensityMode === "fixed" ? "translate-x-0 opacity-100" : "translate-x-2 opacity-0"
-                }`}
-              >
-                <label className="flex w-max items-center gap-2 text-xs text-fg-muted">
-                  حداکثر سبز کامل
-                  <input
-                    type="number"
-                    inputMode="numeric"
-                    min={1}
-                    step={1}
-                    value={fixedMax}
-                    onChange={(e) => setFixedMax(e.target.value)}
-                    onBlur={() => {
-                      const parsed = Number(fixedMax);
-                      const next = Number.isInteger(parsed) && parsed >= 1 && parsed <= 1_000_000 ? parsed : 1;
-                      setFixedMax(String(next));
-                      void saveSettings({ fixedMax: next });
-                    }}
-                    aria-label="عدد حداکثر سبز کامل"
-                    className="min-h-11 w-20 rounded-md border border-border bg-input px-2 py-1.5 text-base text-fg outline-none focus:border-accent focus:ring-[3px] focus:ring-accent/30 sm:text-sm"
-                  />
-                </label>
-              </div>
-            </div>
+              بر اساس تسک‌های روز
+            </button>
+            <button
+              type="button"
+              aria-pressed={intensityMode === "fixed"}
+              onClick={() => changeIntensityMode("fixed")}
+              className={`min-h-10 rounded-full px-2 py-1 text-xs font-medium transition-colors sm:px-3 ${
+                intensityMode === "fixed"
+                  ? "bg-btn-primary text-btn-primary-fg"
+                  : "text-fg-muted hover:text-fg"
+              }`}
+            >
+              عدد ثابت
+            </button>
           </div>
         </div>
         {statsStatus === "error" && (
@@ -1116,6 +1092,55 @@ export default function TaskManager({ telegramMode = false, botUsername = null }
               className="mt-2 w-full rounded-md px-4 py-2 text-sm text-fg-muted hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-60"
             >
               انصراف
+            </button>
+          </div>
+        </div>
+      )}
+
+      {showSettings && (
+        <div
+          className="fixed inset-0 z-50 grid place-items-center bg-overlay task-dialog-overlay"
+          onClick={() => setShowSettings(false)}
+        >
+          <div
+            id="settings-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="settings-dialog-title"
+            className="max-h-full w-full max-w-sm overflow-y-auto rounded-md border border-border bg-surface p-4 sm:p-5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 id="settings-dialog-title" className="mb-3 text-base font-semibold text-fg">تنظیمات</h3>
+            <div className="space-y-2">
+              <label className="flex items-center justify-between gap-3 text-sm text-fg-muted">
+                <span>حداکثر سبز کامل</span>
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  step={1}
+                  value={fixedMax}
+                  onChange={(e) => setFixedMax(e.target.value)}
+                  onBlur={() => {
+                    const parsed = Number(fixedMax);
+                    const next = Number.isInteger(parsed) && parsed >= 1 && parsed <= 1_000_000 ? parsed : 1;
+                    setFixedMax(String(next));
+                    void saveSettings({ fixedMax: next });
+                  }}
+                  aria-label="عدد حداکثر سبز کامل"
+                  className="min-h-11 w-20 rounded-md border border-border bg-input px-2 py-1.5 text-base text-fg outline-none focus:border-accent focus:ring-[3px] focus:ring-accent/30 sm:text-sm"
+                />
+              </label>
+              <p className="text-xs leading-5 text-fg-muted">
+                این عدد وقتی استفاده می‌شود که مبنای شدت رنگ روی «عدد ثابت» باشد.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowSettings(false)}
+              className="mt-4 w-full rounded-md border border-border px-4 py-2 text-sm text-fg hover:bg-surface-muted"
+            >
+              بستن
             </button>
           </div>
         </div>
