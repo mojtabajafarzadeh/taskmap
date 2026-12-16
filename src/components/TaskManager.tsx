@@ -789,7 +789,7 @@ export default function TaskManager({ telegramMode = false, botUsername = null }
               dir="auto"
               aria-label="عنوان تسک جدید"
               placeholder="تسک جدید..."
-              className="min-h-11 min-w-0 flex-1 rounded-md border border-border bg-input px-3 py-2 text-right text-base text-fg outline-none focus:border-accent focus:ring-[3px] focus:ring-accent/30 sm:text-sm"
+              className="min-h-11 min-w-0 flex-1 rounded-md border border-border bg-input px-3 py-2 text-left text-base text-fg outline-none focus:border-accent focus:ring-[3px] focus:ring-accent/30 sm:text-sm"
             />
             <button
               type="submit"
