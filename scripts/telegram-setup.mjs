@@ -70,10 +70,11 @@ const webhookUrl = webhookUrlRaw
   : new URL("/api/telegram/webhook", webAppUrl);
 const readyUrl = new URL("/api/ready", webAppUrl);
 const apiBaseUrl = parseHttpsUrl(apiBase, "TELEGRAM_API_BASE");
+const apiBaseEndpoint = apiBaseUrl.toString().replace(/\/+$/, "");
 
 async function call(method, params = {}) {
   const methodPath = testEnvironment ? `test/${method}` : method;
-  const res = await fetch(`${apiBaseUrl.toString()}/bot${token}/${methodPath}`, {
+  const res = await fetch(`${apiBaseEndpoint}/bot${token}/${methodPath}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(params),
