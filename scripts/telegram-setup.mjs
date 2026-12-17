@@ -61,7 +61,9 @@ if (usesWebhook) {
     fail("TELEGRAM_WEBHOOK_SECRET must use only A-Z a-z 0-9 _ - (1-256 characters)");
   }
 }
-if (!webAppUrlRaw) fail("TELEGRAM_WEBAPP_URL is required");
+// در حالت vps می‌توان بدون Mini App کار کرد: TELEGRAM_WEBAPP_URL خالی می‌ماند و
+// دکمه/منوی web_app ساخته نمی‌شود. حالت telegram (Worker) همچنان به آن نیاز دارد.
+if (!webAppUrlRaw && mode !== "vps") fail("TELEGRAM_WEBAPP_URL is required");
 
 function isLoopbackHost(hostname) {
   const host = hostname.toLowerCase().replace(/^\[|\]$/g, "");
@@ -93,13 +95,20 @@ function parseHttpsUrl(raw, label) {
   return url;
 }
 
-const webAppUrl = parseHttpsUrl(webAppUrlRaw, "TELEGRAM_WEBAPP_URL");
+const webAppUrl = webAppUrlRaw ? parseHttpsUrl(webAppUrlRaw, "TELEGRAM_WEBAPP_URL") : null;
 const webhookUrl = usesWebhook
   ? webhookUrlRaw
     ? parseHttpsUrl(webhookUrlRaw, "TELEGRAM_WEBHOOK_URL")
-    : new URL("/api/telegram/webhook", webAppUrl)
+    : webAppUrl
+      ? new URL("/api/telegram/webhook", webAppUrl)
+      : null
   : null;
-const readyUrl = new URL("/api/ready", webAppUrl);
+if (usesWebhook && !webhookUrl) {
+  fail("TELEGRAM_WEBHOOK_URL is required for webhook transport when TELEGRAM_WEBAPP_URL is empty");
+}
+// در حالت vps بدون Mini App، برای بررسی سلامت همان origin محلی سرور استفاده می‌شود.
+const readyBase = webAppUrl ?? new URL(`http://127.0.0.1:${process.env.PORT ?? "3000"}`);
+const readyUrl = new URL("/api/ready", readyBase);
 const apiBaseUrl = parseHttpsUrl(apiBase, "TELEGRAM_API_BASE");
 const apiBaseEndpoint = apiBaseUrl.toString().replace(/\/+$/, "");
 
@@ -195,13 +204,18 @@ await call("setMyCommands", {
   ],
 });
 
-await call("setChatMenuButton", {
-  menu_button: {
-    type: "web_app",
-    text: "باز کردن تسک‌مپ",
-    web_app: { url: webAppUrl.toString() },
-  },
-});
+if (webAppUrl) {
+  await call("setChatMenuButton", {
+    menu_button: {
+      type: "web_app",
+      text: "باز کردن تسک‌مپ",
+      web_app: { url: webAppUrl.toString() },
+    },
+  });
+} else {
+  // بدون Mini App، منوی ربات به فهرست دستورها برمی‌گردد.
+  await call("setChatMenuButton", { menu_button: { type: "commands" } });
+}
 
 await call("setMyShortDescription", {
   short_description: "تسک‌های روزانه با تقویم جلالی و نقشهٔ فعالیت",
@@ -231,21 +245,29 @@ if (usesWebhook) {
 
 if (mode === "vps") {
   console.log(
-    `\nVPS mode (${vpsTransport}): keep the TaskMap Node server running behind the HTTPS reverse proxy at ${webAppUrl.toString()}.`,
+    webAppUrl
+      ? `\nVPS mode (${vpsTransport}): keep the TaskMap Node server running behind the HTTPS reverse proxy at ${webAppUrl.toString()}.`
+      : `\nVPS mode (${vpsTransport}) without Mini App: TELEGRAM_WEBAPP_URL is empty, so the bot runs on bot messages alone.`,
   );
   if (vpsTransport === "polling") {
     console.log("No public /api/telegram/webhook route is required; updates arrive via getUpdates.");
   }
 }
 
-console.log("\nNext steps in @BotFather:");
-console.log("1. /mybots → your bot → Bot Settings → Configure Mini App → Enable Mini App.");
-console.log(`2. Set the Mini App URL to: ${webAppUrl.toString()}`);
-console.log(
-  "3. Keep the Mini App on the same domain (Bot API 10.2+ restricts Mini App methods from other origins).",
-);
+if (webAppUrl) {
+  console.log("\nNext steps in @BotFather:");
+  console.log("1. /mybots → your bot → Bot Settings → Configure Mini App → Enable Mini App.");
+  console.log(`2. Set the Mini App URL to: ${webAppUrl.toString()}`);
+  console.log(
+    "3. Keep the Mini App on the same domain (Bot API 10.2+ restricts Mini App methods from other origins).",
+  );
+} else {
+  console.log(
+    "\nNo Mini App configured. Set TELEGRAM_WEBAPP_URL later and rerun setup to enable the Mini App and its buttons.",
+  );
+}
 if (!process.env.TELEGRAM_BOT_USERNAME) {
   console.log(
-    `4. Optional: set TELEGRAM_BOT_USERNAME=${botUsername || "your_bot"} so the browser gate can link to the bot.`,
+    `${webAppUrl ? "4" : "1"}. Optional: set TELEGRAM_BOT_USERNAME=${botUsername || "your_bot"} so the browser gate can link to the bot.`,
   );
 }

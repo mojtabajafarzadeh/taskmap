@@ -202,11 +202,21 @@ available from the **راهنما** button inside the app and from the bot’s
 use Cloudflare Workers. It provides the same bot, dashboard buttons, interactive
 chat task add, Mini App, `initData` sessions, limits and SQLite storage as the
 Telegram mode, but receives updates with Telegram **long polling** by default. It
-does not require `TELEGRAM_WEBHOOK_SECRET` or a public webhook route; it still
-needs a public HTTPS `TELEGRAM_WEBAPP_URL` for the Mini App (Telegram only opens
-`web_app` buttons over HTTPS). Use the same bot token and keep `vps` and
-`telegram` on the same code/data so `botKey` (and dashboard/session rows) stay
-compatible.
+does not require `TELEGRAM_WEBHOOK_SECRET` or a public webhook route. The Mini App
+is optional: with `TELEGRAM_WEBAPP_URL` set (public HTTPS, or `http://localhost`
+for local runs) the bot shows its `web_app` buttons; leave it empty to run the bot
+on bot messages alone. Use the same bot token and keep `vps` and `telegram` on the
+same code/data so `botKey` (and dashboard/session rows) stay compatible.
+
+For a local run there is no reverse proxy and no Mini App: only the bot is tested.
+
+```sh
+TASKMAP_MODE=vps
+TELEGRAM_BOT_TOKEN=...
+TELEGRAM_TEST_ENV=0
+npm run dev          # then, in a second terminal, once:
+npm run telegram:setup -- --drop-pending
+```
 
 1. Put the app behind an HTTPS reverse proxy (Caddy, Nginx or Cloudflare Tunnel)
    that forwards to `127.0.0.1:3100` (release) or `127.0.0.1:3000` (`npm run dev`).
@@ -224,6 +234,7 @@ compatible.
    ```sh
    TASKMAP_MODE=vps
    TELEGRAM_BOT_TOKEN=...
+   # Optional: Mini App URL. Empty = bot messages only, no web_app buttons.
    TELEGRAM_WEBAPP_URL=https://taskmap.example.com
    # Optional; default is polling:
    TELEGRAM_VPS_TRANSPORT=polling   # polling | webhook

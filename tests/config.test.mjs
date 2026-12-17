@@ -102,6 +102,12 @@ test("config: VPS mode uses polling by default and supports optional webhook", (
       assert.equal(config.webhookSecret, "secret_123");
     },
   );
+  withEnv({ ...VPS, TELEGRAM_WEBAPP_URL: "" }, () => {
+    const config = getConfig();
+    assert.equal(config.error, null, "VPS mode works without a Mini App URL");
+    assert.equal(config.webAppUrl, "");
+    assert.equal(config.transport, "polling");
+  });
   withEnv({ ...VPS, TELEGRAM_VPS_TRANSPORT: "webhook" }, () => {
     assert.ok(getConfig().error, "VPS webhook transport requires a secret");
   });

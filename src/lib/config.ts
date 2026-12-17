@@ -137,7 +137,9 @@ export function getConfig(): AppConfig {
 
   let webAppUrl = "";
   if (!webAppUrlRaw) {
-    errors.push("TELEGRAM_WEBAPP_URL is missing");
+    // در حالت vps می‌توان ربات را بدون Mini App اجرا کرد؛ دکمه‌های web_app و منوی
+    // مینی‌اپ در نبود این مقدار ساخته نمی‌شوند. حالت telegram (Worker) همچنان آن را لازم دارد.
+    if (!isVps) errors.push("TELEGRAM_WEBAPP_URL is missing");
   } else {
     const url = validUrl(webAppUrlRaw);
     if (!url) {
@@ -156,6 +158,9 @@ export function getConfig(): AppConfig {
     } else if (!urlProtocolAllowed(hook) && !testEnvironment) {
       errors.push("TELEGRAM_WEBHOOK_URL must be HTTPS");
     }
+  } else if (usesWebhook && !webAppUrl) {
+    // مسیر پیش‌فرض Webhook از TELEGRAM_WEBAPP_URL ساخته می‌شود؛ بدون آن باید صریح داده شود.
+    errors.push("TELEGRAM_WEBHOOK_URL is required when TELEGRAM_WEBAPP_URL is empty");
   }
 
   const apiBaseRaw = (env.TELEGRAM_API_BASE ?? "https://api.telegram.org").replace(/\/+$/, "");
