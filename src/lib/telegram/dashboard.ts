@@ -374,13 +374,17 @@ function buildAddType(row: DashboardRow, today: string): DashboardPayload {
 export function buildDashboard(user: UserRow, row: DashboardRow): DashboardPayload {
   const today = todayKeyIn(user.timezone);
   const view = dashboardView(row.view);
-  if (view === "add_title") return buildAddTitle(row, today);
-  if (view === "add_type") return buildAddType(row, today);
-  if (view === "confirm_delete") return buildConfirm(user, row, today);
-  if (view === "stats") return buildStats(user, row, today);
-  if (view === "help") return buildHelp(row, today);
-  if (view === "settings") return buildSettings(user, row, today);
-  return buildDay(user, row, today);
+  let payload: DashboardPayload;
+  if (view === "add_title") payload = buildAddTitle(row, today);
+  else if (view === "add_type") payload = buildAddType(row, today);
+  else if (view === "confirm_delete") payload = buildConfirm(user, row, today);
+  else if (view === "stats") payload = buildStats(user, row, today);
+  else if (view === "help") payload = buildHelp(row, today);
+  else if (view === "settings") payload = buildSettings(user, row, today);
+  else payload = buildDay(user, row, today);
+  const deleteMessageIds = pendingDeleteIds(parsePendingData(row.pendingData));
+  if (deleteMessageIds.length === 0) return payload;
+  return { ...payload, deleteMessageIds };
 }
 
 export type { DateMode };

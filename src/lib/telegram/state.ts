@@ -134,6 +134,21 @@ export function serializePendingData(data: PendingData | null) {
   return Object.keys(out).length > 0 ? JSON.stringify(out) : null;
 }
 
+/** شناسه‌های در انتظار حذف تا اجرای job بعدی حفظ می‌شوند. */
+function mergePendingDeletes(previous: string | null, next: PendingData | null) {
+  const prev = parsePendingData(previous);
+  const ids = Array.from(
+    new Set([
+      ...(prev?.deleteMessageIds ?? []),
+      ...(prev?.sourceMessageId ? [prev.sourceMessageId] : []),
+      ...(next?.deleteMessageIds ?? []),
+      ...(next?.sourceMessageId ? [next.sourceMessageId] : []),
+    ]),
+  );
+  if (ids.length === 0) return next;
+  return { ...(next ?? {}), deleteMessageIds: ids };
+}
+
 export function getDashboardMessage(userId: number, chatId: number): DashboardRow | null {
   return (
     db
@@ -219,12 +234,13 @@ export function updateDashboard(
       : nextView === "confirm_delete"
         ? row.confirmData
         : null;
-  const nextPending =
+  const rawPending: PendingData | null =
     changes.pendingData !== undefined
-      ? serializePendingData(changes.pendingData)
+      ? changes.pendingData
       : nextView === "add_title" || nextView === "add_type"
-        ? row.pendingData
+        ? parsePendingData(row.pendingData)
         : null;
+  const nextPending = serializePendingData(mergePendingDeletes(row.pendingData, rawPending));
 
   const explicitViewChange =
     nextDate !== row.selectedDate ||

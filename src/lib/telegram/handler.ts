@@ -89,29 +89,37 @@ function viewEpochMatches(row: DashboardRow, expected: number) {
   return epoch === row.viewEpoch;
 }
 
+/** پیام کاربر برای هر دستور پاک می‌شود تا پیام تعاملی داشبورد آخرین پیام چت بماند. */
+function commandPendingData(row: DashboardRow | null, messageId?: number): PendingData | null {
+  const existing = row ? parsePendingData(row.pendingData) : null;
+  const ids = Array.from(
+    new Set([
+      ...(existing?.deleteMessageIds ?? []),
+      ...(existing?.sourceMessageId ? [existing.sourceMessageId] : []),
+      ...(typeof messageId === "number" && messageId > 0 ? [messageId] : []),
+    ]),
+  );
+  return ids.length > 0 ? { deleteMessageIds: ids } : null;
+}
+
 function handleCommand(payload: CommandPayload) {
   const user = getOrCreateTelegramUserCore(profileFrom(payload));
   const today = todayKeyIn(user.timezone);
   const row = getDashboardMessage(user.id, payload.chatId);
 
   if (payload.command === "/start") {
-    const existing = row ? parsePendingData(row.pendingData) : null;
-    const deleteIds = [
-      ...(existing?.deleteMessageIds ?? []),
-      ...(existing?.sourceMessageId ? [existing.sourceMessageId] : []),
-      ...(row?.messageId ? [row.messageId] : []),
-      ...(typeof payload.messageId === "number" && payload.messageId > 0
-        ? [payload.messageId]
-        : []),
-    ];
-    const uniqueIds = Array.from(new Set(deleteIds));
-    const pendingData: PendingData | null =
+    const pendingData = commandPendingData(row, payload.messageId);
+    const oldMenuId = row?.messageId ? [row.messageId] : [];
+    const uniqueIds = Array.from(
+      new Set([...(pendingData?.deleteMessageIds ?? []), ...oldMenuId]),
+    );
+    const nextPending: PendingData | null =
       uniqueIds.length > 0 ? { deleteMessageIds: uniqueIds } : null;
     if (row) {
       resetDashboardMessage(row, {
         selectedDate: today,
         dateMode: "today",
-        pendingData,
+        pendingData: nextPending,
       });
     } else {
       createDashboardMessage(
@@ -121,13 +129,15 @@ function handleCommand(payload: CommandPayload) {
           selectedDate: today,
           dateMode: "today",
           view: "day",
-          pendingData,
+          pendingData: nextPending,
         },
         { reactivate: true, resetBackoff: true },
       );
     }
     return;
   }
+
+  const pendingData = commandPendingData(row, payload.messageId);
 
   if (payload.command === "/today") {
     if (row) {
@@ -139,6 +149,7 @@ function handleCommand(payload: CommandPayload) {
           view: "day",
           page: 0,
           confirmData: null,
+          pendingData,
         },
         { reactivate: true, resetBackoff: true },
       );
@@ -146,7 +157,7 @@ function handleCommand(payload: CommandPayload) {
       createDashboardMessage(
         user.id,
         payload.chatId,
-        { selectedDate: today, dateMode: "today", view: "day" },
+        { selectedDate: today, dateMode: "today", view: "day", pendingData },
         { reactivate: true, resetBackoff: true },
       );
     }
@@ -155,12 +166,16 @@ function handleCommand(payload: CommandPayload) {
 
   const view = payload.command === "/help" ? "help" : "settings";
   if (row) {
-    updateDashboard(row, { view, page: 0, confirmData: null }, { viewChange: true });
+    updateDashboard(
+      row,
+      { view, page: 0, confirmData: null, pendingData },
+      { viewChange: true },
+    );
   } else {
     createDashboardMessage(
       user.id,
       payload.chatId,
-      { selectedDate: today, dateMode: "today", view },
+      { selectedDate: today, dateMode: "today", view, pendingData },
       { reactivate: true },
     );
   }

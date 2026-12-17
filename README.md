@@ -71,9 +71,10 @@ All Telegram modes share the same bot behaviour:
 
 - Commands: `/start`, `/today`, `/help`, `/settings`.
 - One dashboard message per chat is edited with `editMessageText` (not
-  `editMessageReplyMarkup`). `/start` deletes the user's `/start` message and
-  the previous dashboard message, then sends a fresh dashboard message. Other
-  commands and button clicks edit the existing message.
+  `editMessageReplyMarkup`). Every command deletes the user's command message
+  (pending chat input is deleted too), so the dashboard message stays the newest
+  message in the chat. `/start` also deletes the previous dashboard message and
+  sends a fresh one; other commands and button clicks edit the existing message.
 - Inline buttons are revisioned (`view_epoch` for views/pages and per-task event
   version): tick a task = done / undo (this is the confirmation), delete with an
   inline confirmation that expires after 5 minutes (one day or the whole series),
