@@ -64,6 +64,11 @@
 3. با `npm run build && npm start` (یا launcher بستهٔ release) یک پروسهٔ همیشه‌روشن Node با volume/دیسک پایدار برای `data/tasks.db` اجرا کنید؛ فقط یک poller هم‌زمان.
 4. یک‌بار `npm run telegram:setup` را اجرا کنید. در polling، اسکریپت Webhook را حذف می‌کند و خالی بودن آن را بررسی می‌کند؛ در webhook آن را ست می‌کند. سپس در BotFather همان `TELEGRAM_WEBAPP_URL` را در Configure Mini App فعال کنید.
 5. در حالت polling، نشست یا اجرای هم‌زمان دیگری (Poller دوم یا Webhook فعال) خطای ۴۰۹ در لاگ می‌دهد؛ setup را دوباره اجرا کنید. تغییر `TELEGRAM_VPS_TRANSPORT` نیازمند restart و setup دوباره است. دادهٔ VPS در فایل SQLite جداست و با Durable Object همگام نمی‌شود؛ از volume و WAL پشتیبان بگیرید.
+6. عیب‌یابی خطاهای رایج:
+   - `getUpdates: Conflict … while webhook is active` یا اجرای دوم poller: `npm run telegram:setup` را اجرا کنید (Webhook را پاک می‌کند) و مطمئن شوید فقط یک پروسه بالاست.
+   - `getUpdates: Unauthorized` همراه `:test` در لاگ: `TELEGRAM_TEST_ENV=1` است. این گزینه همهٔ فراخوانی‌ها را به Bot API آزمایشی (`/bot<token>/test/`) می‌فرستد و توکن ربات معمولی را رد می‌کند؛ برای ربات واقعی `TELEGRAM_TEST_ENV=0` بگذارید و سرور را restart کنید.
+   - `Server readiness failed … failed checks: polling` دیگر رخ نمی‌دهد؛ وضعیت polling در `/api/ready` فقط اطلاعاتی است (`polling` + `pollingError`) و با خطای موقت `getUpdates` سرویس ناسالم اعلام نمی‌شود تا خود setup قابل اجرا بماند. برای دیدن خطای واقعی لاگ سرور را ببینید.
+   - هشدار `"next start" does not work with "output: standalone"` بی‌خطر است و سرور سرو می‌شود؛ یا از بستهٔ release (`./start.sh`) استفاده کنید.
 
 ## حالت Cloudflare Workers
 برای اجرای ربات روی Cloudflare Workers از شاخهٔ `worker` و `wrangler.jsonc` استفاده کنید. کل SQLite و صف پس‌زمینه در یک Durable Object با نام `global` از کلاس `TaskmapStore` است؛ D1، R2 و Containers استفاده نمی‌شوند.

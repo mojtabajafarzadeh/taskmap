@@ -167,12 +167,16 @@ function handleTelegramSession(input: OperationInput): OperationResult {
 
 function handleReady(): OperationResult {
   const checks = { db: false, migrations: false, config: false, worker: false, polling: false };
+  let pollingError: string | null = null;
   const config = getConfig();
   const telegramLike = config.mode === "telegram" || config.mode === "vps";
   checks.config = config.mode === "local" ? !config.error : telegramLike && !config.error;
   if (config.mode === "vps" && config.transport === "polling" && !config.error) {
     const polling = getPollingStatus();
-    checks.polling = polling.alive && polling.ok;
+    // وضعیت polling فقط اطلاعاتی است: یک خطای موقت getUpdates (۴۰۹/۴۰۲/شبکه) نباید
+    // سرویس را ناسالم اعلام کند، وگرنه setup هم که برای رفع همان خطا لازم است مسدود می‌شود.
+    checks.polling = polling.started && polling.alive && polling.ok;
+    pollingError = polling.error;
   } else {
     checks.polling = !config.error;
   }
@@ -195,16 +199,17 @@ function handleReady(): OperationResult {
         const row = sqlite
           .prepare("SELECT bot_key, last_heartbeat_at FROM worker_state WHERE id = 1")
           .get() as { bot_key: string; last_heartbeat_at: string } | undefined;
-        checks.worker =
-          Boolean(row && row.bot_key === config.botKey && row.last_heartbeat_at >= sqlAfter(-20)) &&
-          checks.polling;
+        checks.worker = Boolean(
+          row && row.bot_key === config.botKey && row.last_heartbeat_at >= sqlAfter(-20),
+        );
       } catch {
         checks.worker = false;
       }
     }
   }
-  const ok = checks.db && checks.migrations && checks.config && checks.worker && checks.polling;
-  return { status: ok ? 200 : 503, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }, body: JSON.stringify({ ok, checks }) };
+  const ok = checks.db && checks.migrations && checks.config && checks.worker;
+  const body = pollingError ? { ok, checks, pollingError } : { ok, checks };
+  return { status: ok ? 200 : 503, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }, body: JSON.stringify(body) };
 }
 
 /** همهٔ منطق routeهای API در یک تابع همگام؛ در Node مباشر و در Worker داخل DO اجرا می‌شود. */

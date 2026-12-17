@@ -8,7 +8,7 @@ import {
   TelegramRateLimitError,
 } from "./api";
 import { ingestTelegramUpdate } from "./ingest";
-import { markPollingAlive, markPollingFailed } from "./poll-status";
+import { markPollingAlive, markPollingFailed, markPollingStarted } from "./poll-status";
 import { getPollOffset, savePollError, savePollOffset } from "./poll-state";
 import type { TelegramUpdate } from "./types";
 
@@ -43,7 +43,7 @@ function isValidUpdate(update: unknown): update is TelegramUpdate {
   return typeof id === "number" && Number.isSafeInteger(id) && id >= 0;
 }
 
-async function pollLoop(botKey: string) {
+async function pollLoop(botKey: string, testEnvironment: boolean) {
   let backoff = 0;
   while (true) {
     try {
@@ -110,8 +110,19 @@ async function pollLoop(botKey: string) {
         backoff = Math.max(1000, error.retryAfter * 1000);
         console.warn("[telegram] long polling rate limited; retry after", error.retryAfter);
       } else if (error instanceof TelegramApiError) {
-        backoff = nextBackoff(backoff);
-        console.error("[telegram] long polling failed:", sanitizeError(error));
+        if (error.code === 401 || error.code === 404) {
+          // توکن ربات یا محیط API غلط است؛ تلاش پشت‌سرهم فایده‌ای ندارد.
+          backoff = CONFLICT_BACKOFF_MS;
+          console.error(
+            testEnvironment
+              ? "[telegram] long polling unauthorized: TELEGRAM_TEST_ENV=1 uses /bot<token>/test/ which only works for bots created in the Telegram test environment; set TELEGRAM_TEST_ENV=0 for a normal bot:"
+              : "[telegram] long polling unauthorized: TELEGRAM_BOT_TOKEN is wrong or was revoked:",
+            sanitizeError(error),
+          );
+        } else {
+          backoff = nextBackoff(backoff);
+          console.error("[telegram] long polling failed:", sanitizeError(error));
+        }
       } else {
         backoff = nextBackoff(backoff);
         console.error("[telegram] long polling network failed:", sanitizeError(error));
@@ -130,6 +141,7 @@ export function startTelegramPolling() {
     return;
   }
   globalForPoller.__taskmapTelegramPoller = { started: true };
+  markPollingStarted();
   console.log("[telegram] long polling started:", config.botKey);
-  void pollLoop(config.botKey);
+  void pollLoop(config.botKey, config.testEnvironment);
 }

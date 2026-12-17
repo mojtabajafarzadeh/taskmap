@@ -167,8 +167,9 @@ docker run -d --name taskmap --restart unless-stopped -p 8080:8080 \
   keeps the device timezone. "Today" and daily task start dates use the stored
   timezone (not UTC).
 - `GET /api/ready` reports DB, migration version, config and worker heartbeat
-  (without calling the external Bot API). `GET /api/health` stays a process health
-  check.
+  (without calling the external Bot API); in VPS polling mode it also reports
+  `polling`/`pollingError`, which is informational so a temporary `getUpdates`
+  error cannot block setup. `GET /api/health` stays a process health check.
 - Task titles and bot messages pass through Telegram's servers and are stored in
   your SQLite database. To erase a user's data, delete their row from `users`
   (tasks, completions, dashboard messages, sessions and outbox jobs cascade);
@@ -259,6 +260,25 @@ compatible.
 error (use `TASKMAP_MODE=telegram` on Cloudflare). Data lives in the local
 `data/tasks.db` (separate from the Cloudflare Durable Object DB); back up the data
 folder and WAL files. Run a single poller process at a time.
+
+Troubleshooting:
+
+- `getUpdates: Conflict … while webhook is active` or `terminated by other
+  getUpdates request` — a webhook is still registered or a second process is
+  polling. Run `npm run telegram:setup` (polling deletes the webhook) and keep one
+  Node process.
+- `getUpdates: Unauthorized` with `:test` in the log — `TELEGRAM_TEST_ENV=1` is
+  set. That flag sends every Bot API call to the Telegram test environment
+  (`/bot<token>/test/`), which rejects a normal bot token. Use
+  `TELEGRAM_TEST_ENV=0` for a real bot and restart.
+- `Server readiness failed … failed checks: polling` in setup — the poller is
+  reporting an error; the server log holds the real `getUpdates` message.
+  `/api/ready` also returns `pollingError`, but polling is informational: a
+  temporary `getUpdates` error does not fail readiness, so setup can still run and
+  clear a stuck webhook.
+- `"next start" does not work with "output: standalone"` — a harmless warning;
+  `next start` still serves the app. Use the release package (`./start.sh`) for a
+  production launcher.
 
 ## Cloudflare Workers (Telegram bot + Mini App)
 

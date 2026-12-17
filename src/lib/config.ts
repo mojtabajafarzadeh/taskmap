@@ -25,6 +25,22 @@ function validUrl(value: string) {
   }
 }
 
+/** میزبان‌های لوکال: برای اجرای محلی روی همین دستگاه HTTP مجاز است (Mini App همچنان HTTPS می‌خواهد). */
+export function isLoopbackHost(hostname: string) {
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  return (
+    host === "localhost" ||
+    host === "127.0.0.1" ||
+    host === "::1" ||
+    host === "0.0.0.0" ||
+    host.endsWith(".localhost")
+  );
+}
+
+function urlProtocolAllowed(url: URL) {
+  return url.protocol === "https:" || (url.protocol === "http:" && isLoopbackHost(url.hostname));
+}
+
 export function getConfig(): AppConfig {
   const env = process.env;
   const modeRaw = env.TASKMAP_MODE?.trim();
@@ -126,8 +142,8 @@ export function getConfig(): AppConfig {
     const url = validUrl(webAppUrlRaw);
     if (!url) {
       errors.push("TELEGRAM_WEBAPP_URL is not a valid URL");
-    } else if (url.protocol !== "https:" && !(testEnvironment && url.protocol === "http:")) {
-      errors.push("TELEGRAM_WEBAPP_URL must be HTTPS");
+    } else if (!urlProtocolAllowed(url) && !testEnvironment) {
+      errors.push("TELEGRAM_WEBAPP_URL must be HTTPS (HTTP is only allowed on localhost or with TELEGRAM_TEST_ENV=1)");
     } else {
       webAppUrl = url.toString();
     }
@@ -137,7 +153,7 @@ export function getConfig(): AppConfig {
     const hook = validUrl(webhookUrlRaw);
     if (!hook) {
       errors.push("TELEGRAM_WEBHOOK_URL is not a valid URL");
-    } else if (hook.protocol !== "https:" && !(testEnvironment && hook.protocol === "http:")) {
+    } else if (!urlProtocolAllowed(hook) && !testEnvironment) {
       errors.push("TELEGRAM_WEBHOOK_URL must be HTTPS");
     }
   }

@@ -18,15 +18,31 @@ type ActiveDatabase = {
   db: unknown;
 };
 
+/**
+ * در Node، Next ممکن است instrumentation و route handlerها را در دو لایهٔ bundle جدا
+ * کامپایل کند؛ هر لایه یک نسخهٔ جدا از state این ماژول دارد. چون باز کردن دیتابیس با
+ * پرچم globalThis فقط یک‌بار انجام می‌شود، context هم باید روی globalThis مشترک باشد،
+ * وگرنه لایهٔ دوم با «database context is not initialized» شکست می‌خورد.
+ */
+const holder = globalThis as typeof globalThis & {
+  __taskmapNodeDbContext?: ActiveDatabase | null;
+};
+
 let active: ActiveDatabase | null = null;
 
 export function setDatabaseContext(context: ActiveDatabase) {
   active = context;
+  if (context.runtime === "node") holder.__taskmapNodeDbContext = context;
 }
 
 function requireActive() {
-  if (!active) throw new Error("database context is not initialized");
-  return active;
+  if (active) return active;
+  const shared = holder.__taskmapNodeDbContext;
+  if (shared) {
+    active = shared;
+    return shared;
+  }
+  throw new Error("database context is not initialized");
 }
 
 export function getDatabaseRuntime(): DatabaseRuntime {
@@ -34,7 +50,7 @@ export function getDatabaseRuntime(): DatabaseRuntime {
 }
 
 export function hasDatabaseContext() {
-  return active !== null;
+  return active !== null || Boolean(holder.__taskmapNodeDbContext);
 }
 
 export function getSqlite(): SqliteDriver {

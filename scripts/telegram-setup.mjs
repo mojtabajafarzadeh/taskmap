@@ -63,6 +63,21 @@ if (usesWebhook) {
 }
 if (!webAppUrlRaw) fail("TELEGRAM_WEBAPP_URL is required");
 
+function isLoopbackHost(hostname) {
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  return (
+    host === "localhost" ||
+    host === "127.0.0.1" ||
+    host === "::1" ||
+    host === "0.0.0.0" ||
+    host.endsWith(".localhost")
+  );
+}
+
+function protocolAllowed(url) {
+  return url.protocol === "https:" || (url.protocol === "http:" && isLoopbackHost(url.hostname));
+}
+
 function parseHttpsUrl(raw, label) {
   let url;
   try {
@@ -70,9 +85,9 @@ function parseHttpsUrl(raw, label) {
   } catch {
     fail(`${label} is not a valid URL`);
   }
-  if (url.protocol !== "https:" && !(testEnvironment && url.protocol === "http:")) {
+  if (!protocolAllowed(url) && !testEnvironment) {
     fail(
-      `${label} must be HTTPS (set TELEGRAM_TEST_ENV=1 only for the Telegram test environment; HTTP alone is not enough)`,
+      `${label} must be HTTPS (HTTP is only allowed for localhost, or with TELEGRAM_TEST_ENV=1 for the Telegram test environment)`,
     );
   }
   return url;
@@ -106,13 +121,49 @@ async function call(method, params = {}) {
 const readyRes = await fetch(readyUrl, { signal: AbortSignal.timeout(15000) });
 const readyData = await readyRes.json().catch(() => null);
 if (!readyRes.ok || !readyData?.ok) {
+  const checks = readyData?.checks && typeof readyData.checks === "object" ? readyData.checks : null;
+  const failed = checks ? Object.entries(checks).filter(([, value]) => !value).map(([key]) => key) : [];
+  console.error("Readiness checks:", checks ? JSON.stringify(checks) : `HTTP ${readyRes.status}`);
+  if (failed.includes("config")) {
+    fail(
+      `Configuration is not ready at ${readyUrl.toString()}; check TASKMAP_MODE, TELEGRAM_BOT_TOKEN and TELEGRAM_WEBAPP_URL in the running server's environment`,
+    );
+  }
+  if (failed.includes("worker")) {
+    fail(
+      `The Telegram worker is not running at ${readyUrl.toString()}; the server must be started with TASKMAP_MODE=vps (and only one poller at a time)`,
+    );
+  }
   fail(
-    `Server readiness failed at ${readyUrl.toString()} (HTTP ${readyRes.status}); fix config/migrations/worker before setting the webhook`,
+    `Server readiness failed at ${readyUrl.toString()} (HTTP ${readyRes.status}); failed checks: ${failed.join(", ") || "unknown"}`,
   );
 }
 console.log(`Server ready: ${readyUrl.toString()}`);
+if (typeof readyData.pollingError === "string" && readyData.pollingError) {
+  console.warn(`Warning: long polling reported an error: ${readyData.pollingError}`);
+  if (testEnvironment) {
+    console.warn(
+      "TELEGRAM_TEST_ENV=1 sends every Bot API call to the Telegram test environment (/bot<token>/test/), which rejects a normal bot token. Set TELEGRAM_TEST_ENV=0 for a real bot and restart the server.",
+    );
+  }
+}
+if (process.env.TELEGRAM_TEST_ENV === "1") {
+  console.warn(
+    "Warning: TELEGRAM_TEST_ENV=1 is set; setup calls the Telegram test environment, so a normal bot token will fail with Unauthorized.",
+  );
+}
 
-const me = await call("getMe");
+let me;
+try {
+  me = await call("getMe");
+} catch (error) {
+  if (testEnvironment) {
+    fail(
+      `${error instanceof Error ? error.message : String(error)} — TELEGRAM_TEST_ENV=1 sends every Bot API call to the Telegram test environment (/bot<token>/test/), which rejects a normal bot token. Set TELEGRAM_TEST_ENV=0 in .env and restart the server`,
+    );
+  }
+  fail(error instanceof Error ? error.message : String(error));
+}
 const botUsername = me.username ?? "";
 if (expectedBotUsername && botUsername && botUsername !== expectedBotUsername) {
   fail("TELEGRAM_BOT_USERNAME does not match getMe; check the bot token");

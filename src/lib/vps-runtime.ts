@@ -13,6 +13,12 @@ export async function startVpsRuntime() {
   const { ensureNodeDatabase } = await import("@/db/node");
   ensureNodeDatabase();
 
+  if (config.testEnvironment) {
+    console.warn(
+      "[vps] TELEGRAM_TEST_ENV=1: every Bot API call goes to the Telegram test environment (/bot<token>/test/). A normal bot token is rejected there with Unauthorized; set TELEGRAM_TEST_ENV=0 for a real bot.",
+    );
+  }
+
   const { startTelegramWorker } = await import("./telegram/worker");
   startTelegramWorker();
 
