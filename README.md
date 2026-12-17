@@ -7,9 +7,9 @@ In the default **local mode** (no `TASKMAP_MODE` and no Telegram variables), tas
 are stored locally in SQLite: no account, no cloud sync, no telemetry — you run the
 app on your own machine and your data stays there. In **Telegram mode**
 (`TASKMAP_MODE=telegram` with `TELEGRAM_BOT_TOKEN` and the other required
-variables), TaskMap becomes a public multi-user Telegram bot + Mini App; tasks are
-stored on your server and isolated per Telegram user (see
-[Telegram bot](#telegram-bot-public-multi-user)).
+variables), TaskMap becomes a public multi-user Telegram bot + Mini App; on
+**VPS mode** (`TASKMAP_MODE=vps`) the same bot + Mini App runs on a Node/VPS
+server with long polling by default (see [Telegram bot](#telegram-bot-public-multi-user)).
 
 ![Next.js](https://img.shields.io/badge/Next.js-16.4.6-000000?logo=nextdotjs&logoColor=white)
 ![React](https://img.shields.io/badge/React-19.2.6-61DAFB?logo=react&logoColor=black)
@@ -59,12 +59,13 @@ public internet. The FreeMilk preview's container storage is temporary.
 
 ## Telegram bot (public, multi-user)
 
-Mode is explicit: set `TASKMAP_MODE=telegram` (with the required Telegram
-variables) for the public multi-user bot + Mini App. With no Telegram variables
-the app stays in local single-user mode. Setting any Telegram variable without
-`TASKMAP_MODE` is a configuration error (`503`), not a silent fallback to local
-mode. In Telegram mode an incomplete configuration also returns `503` and a
-configuration page instead of starting with local auth.
+Mode is explicit: set `TASKMAP_MODE=telegram` (webhook) or `TASKMAP_MODE=vps`
+(Node-only long polling, optional webhook) for the public multi-user bot + Mini
+App. With no Telegram variables the app stays in local single-user mode. Setting
+any Telegram variable without `TASKMAP_MODE` is a configuration error (`503`), not
+a silent fallback to local mode. In Telegram/VPS mode an incomplete
+configuration also returns `503` and a configuration page instead of starting with
+local auth.
 
 Every Telegram user is registered automatically on first `/start` or Mini App open,
 and tasks/completions/settings are isolated by the verified Telegram user id — no
@@ -193,6 +194,71 @@ Persian overview, setup checklist and privacy notes:
 [docs/telegram-fa.md](docs/telegram-fa.md). The same user-facing guide is
 available from the **راهنما** button inside the app and from the bot’s
 **📖 راهنمای کامل (Mini App)** button.
+
+## VPS mode (Node, long polling + Mini App)
+
+`TASKMAP_MODE=vps` is the Node/VPS-only Telegram mode for servers that do not
+use Cloudflare Workers. It provides the same bot, dashboard buttons, interactive
+chat task add, Mini App, `initData` sessions, limits and SQLite storage as the
+Telegram mode, but receives updates with Telegram **long polling** by default. It
+does not require `TELEGRAM_WEBHOOK_SECRET` or a public webhook route; it still
+needs a public HTTPS `TELEGRAM_WEBAPP_URL` for the Mini App (Telegram only opens
+`web_app` buttons over HTTPS). Use the same bot token and keep `vps` and
+`telegram` on the same code/data so `botKey` (and dashboard/session rows) stay
+compatible.
+
+1. Put the app behind an HTTPS reverse proxy (Caddy, Nginx or Cloudflare Tunnel)
+   that forwards to `127.0.0.1:3100` (release) or `127.0.0.1:3000` (`npm run dev`).
+   A same-origin proxy is required for Mini App API calls; Bot API 10.2+ blocks
+   Mini App methods from other origins. Example Caddy site:
+
+   ```caddyfile
+   taskmap.example.com {
+     reverse_proxy 127.0.0.1:3100
+   }
+   ```
+
+2. Set in `.env` (or the process environment; never commit secrets):
+
+   ```sh
+   TASKMAP_MODE=vps
+   TELEGRAM_BOT_TOKEN=...
+   TELEGRAM_WEBAPP_URL=https://taskmap.example.com
+   # Optional; default is polling:
+   TELEGRAM_VPS_TRANSPORT=polling   # polling | webhook
+   # Required only for TELEGRAM_VPS_TRANSPORT=webhook:
+   # TELEGRAM_WEBHOOK_SECRET=...
+   ```
+
+3. Build and run one always-on Node process with a persistent data volume:
+
+   ```sh
+   npm run build
+   npm start
+   # or the release launcher:
+   HOSTNAME=127.0.0.1 PORT=3100 ./start.sh
+   ```
+
+4. Run setup once (it checks `/api/ready`, `getMe`, commands/menu/descriptions,
+   and for polling deletes any Telegram webhook and verifies `getWebhookInfo`):
+
+   ```sh
+   npm run telegram:setup
+   npm run telegram:setup -- --drop-pending   # only to drop pending updates
+   ```
+
+5. In @BotFather enable **Configure Mini App** with the same HTTPS URL. The
+   default `npm run telegram:setup` in `TASKMAP_MODE=telegram` still sets a
+   webhook as before; `TASKMAP_MODE=vps` with `TELEGRAM_VPS_TRANSPORT=webhook`
+   also sets the webhook and keeps the poller off. Changing
+   `TELEGRAM_VPS_TRANSPORT` requires a restart and a new setup run. Polling uses
+   `getUpdates` with a persisted offset; an active webhook causes a clear 409
+   error in the log (the setup polling command removes it).
+
+`vps` is Node-only: running it with `TASKMAP_RUNTIME=worker` is a configuration
+error (use `TASKMAP_MODE=telegram` on Cloudflare). Data lives in the local
+`data/tasks.db` (separate from the Cloudflare Durable Object DB); back up the data
+folder and WAL files. Run a single poller process at a time.
 
 ## Cloudflare Workers (Telegram bot + Mini App)
 

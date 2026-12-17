@@ -8,8 +8,14 @@ const nextConfig = {
   // better-sqlite3 is a native module loaded at runtime; keep it external
   // only in Node builds so it never enters the Workers bundle.
   serverExternalPackages: workerBuild ? [] : ["better-sqlite3"],
-  webpack(config, { isServer, nextRuntime }) {
-    const nodeServerBuild = isServer && !workerBuild && nextRuntime !== "edge";
+  webpack(config, options = {}) {
+    const { isServer, nextRuntime, webpack: webpackApi } = options;
+    const nodeServerBuild =
+      isServer &&
+      !workerBuild &&
+      nextRuntime !== "edge" &&
+      config.name !== "client" &&
+      config.name !== "edge-server";
     config.resolve = config.resolve || {};
     config.resolve.alias = {
       ...(config.resolve.alias || {}),
@@ -17,6 +23,14 @@ const nextConfig = {
         ? {}
         : { "@/db/node": path.resolve(process.cwd(), "src/db/node-stub.ts") }),
     };
+    if (!nodeServerBuild && webpackApi?.NormalModuleReplacementPlugin) {
+      const stub = path.resolve(process.cwd(), "src/db/node-stub.ts");
+      config.plugins = config.plugins || [];
+      config.plugins.push(
+        new webpackApi.NormalModuleReplacementPlugin(/^@\/db\/node$/, stub),
+        new webpackApi.NormalModuleReplacementPlugin(/[\\/]src[\\/]db[\\/]node(\.ts)?$/, stub),
+      );
+    }
     // Next's CSS minimizer is added as a function in optimization.minimizer
     // and pulls in cssnano-simple -> caniuse-lite at build time. Drop it so
     // builds do not depend on a complete caniuse-lite data install.

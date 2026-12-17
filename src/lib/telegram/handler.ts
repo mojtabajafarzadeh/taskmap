@@ -286,7 +286,7 @@ function handleCallback(payload: CallbackPayload) {
     const date = pending.date && isValidDate(pending.date) ? pending.date : dateForRow(row, today);
     try {
       createTaskCore(user.id, pending.title, action.taskType, date, user.timezone, {
-        enforceCaps: getConfig().mode === "telegram",
+        enforceCaps: getConfig().mode !== "local",
       });
     } catch (error) {
       if (error instanceof RateLimitedError) {

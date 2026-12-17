@@ -30,6 +30,7 @@ const secret = process.env.TELEGRAM_WEBHOOK_SECRET?.trim();
 const webAppUrlRaw = setting("TELEGRAM_WEBAPP_URL");
 const webhookUrlRaw = setting("TELEGRAM_WEBHOOK_URL");
 const mode = setting("TASKMAP_MODE");
+const vpsTransportRaw = process.env.TELEGRAM_VPS_TRANSPORT?.trim().toLowerCase() ?? "";
 const testEnvironment = process.env.TELEGRAM_TEST_ENV === "1";
 const expectedBotUsername = setting("TELEGRAM_BOT_USERNAME").replace(/^@/, "");
 
@@ -38,14 +39,27 @@ function fail(message) {
   process.exit(1);
 }
 
-if (mode !== "telegram") {
-  fail("TASKMAP_MODE=telegram is required for setup (local mode has no webhook)");
+if (mode !== "telegram" && mode !== "vps") {
+  fail("TASKMAP_MODE=telegram or TASKMAP_MODE=vps is required for setup");
 }
+if (cfSetup && mode === "vps") {
+  fail("TASKMAP_MODE=vps is Node/VPS only; use TASKMAP_MODE=telegram for Cloudflare Workers");
+}
+let vpsTransport = "webhook";
+if (mode === "vps") {
+  if (!vpsTransportRaw || vpsTransportRaw === "polling") vpsTransport = "polling";
+  else if (vpsTransportRaw === "webhook") vpsTransport = "webhook";
+  else fail("TELEGRAM_VPS_TRANSPORT must be polling or webhook");
+}
+const usesWebhook = mode === "telegram" || vpsTransport === "webhook";
+
 if (!token) fail("TELEGRAM_BOT_TOKEN is required");
 if (!/^\d+:[A-Za-z0-9_-]+$/.test(token)) fail("TELEGRAM_BOT_TOKEN has an invalid format");
-if (!secret) fail("TELEGRAM_WEBHOOK_SECRET is required");
-if (!/^[A-Za-z0-9_-]{1,256}$/.test(secret)) {
-  fail("TELEGRAM_WEBHOOK_SECRET must use only A-Z a-z 0-9 _ - (1-256 characters)");
+if (usesWebhook) {
+  if (!secret) fail("TELEGRAM_WEBHOOK_SECRET is required for webhook transport");
+  if (!/^[A-Za-z0-9_-]{1,256}$/.test(secret)) {
+    fail("TELEGRAM_WEBHOOK_SECRET must use only A-Z a-z 0-9 _ - (1-256 characters)");
+  }
 }
 if (!webAppUrlRaw) fail("TELEGRAM_WEBAPP_URL is required");
 
@@ -65,9 +79,11 @@ function parseHttpsUrl(raw, label) {
 }
 
 const webAppUrl = parseHttpsUrl(webAppUrlRaw, "TELEGRAM_WEBAPP_URL");
-const webhookUrl = webhookUrlRaw
-  ? parseHttpsUrl(webhookUrlRaw, "TELEGRAM_WEBHOOK_URL")
-  : new URL("/api/telegram/webhook", webAppUrl);
+const webhookUrl = usesWebhook
+  ? webhookUrlRaw
+    ? parseHttpsUrl(webhookUrlRaw, "TELEGRAM_WEBHOOK_URL")
+    : new URL("/api/telegram/webhook", webAppUrl)
+  : null;
 const readyUrl = new URL("/api/ready", webAppUrl);
 const apiBaseUrl = parseHttpsUrl(apiBase, "TELEGRAM_API_BASE");
 const apiBaseEndpoint = apiBaseUrl.toString().replace(/\/+$/, "");
@@ -103,14 +119,21 @@ if (expectedBotUsername && botUsername && botUsername !== expectedBotUsername) {
 }
 console.log(`Bot: @${botUsername || me.id}`);
 
-await call("setWebhook", {
-  url: webhookUrl.toString(),
-  secret_token: secret,
-  allowed_updates: ["message", "callback_query"],
-  max_connections: 1,
-  drop_pending_updates: process.argv.includes("--drop-pending"),
-});
-console.log(`Webhook set: ${webhookUrl.toString()}`);
+if (usesWebhook) {
+  await call("setWebhook", {
+    url: webhookUrl.toString(),
+    secret_token: secret,
+    allowed_updates: ["message", "callback_query"],
+    max_connections: 1,
+    drop_pending_updates: process.argv.includes("--drop-pending"),
+  });
+  console.log(`Webhook set: ${webhookUrl.toString()}`);
+} else {
+  await call("deleteWebhook", {
+    drop_pending_updates: process.argv.includes("--drop-pending"),
+  });
+  console.log("Webhook deleted; long polling is active.");
+}
 
 await call("setMyCommands", {
   commands: [
@@ -145,8 +168,23 @@ console.log("Webhook info:", {
   last_error_message: info.last_error_message,
   allowed_updates: info.allowed_updates,
 });
-if (info.url !== webhookUrl.toString()) {
-  console.warn("Warning: reported webhook URL differs from the configured webhook URL.");
+if (usesWebhook) {
+  if (info.url !== webhookUrl.toString()) {
+    console.warn("Warning: reported webhook URL differs from the configured webhook URL.");
+  }
+} else if (info.url) {
+  console.warn(
+    "Warning: webhook URL is still set; long polling cannot receive updates until it is removed.",
+  );
+}
+
+if (mode === "vps") {
+  console.log(
+    `\nVPS mode (${vpsTransport}): keep the TaskMap Node server running behind the HTTPS reverse proxy at ${webAppUrl.toString()}.`,
+  );
+  if (vpsTransport === "polling") {
+    console.log("No public /api/telegram/webhook route is required; updates arrive via getUpdates.");
+  }
 }
 
 console.log("\nNext steps in @BotFather:");

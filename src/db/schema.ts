@@ -192,3 +192,13 @@ export const workerState = sqliteTable("worker_state", {
   startedAt: text("started_at").notNull(),
   lastHeartbeatAt: text("last_heartbeat_at").notNull(),
 });
+
+// offset و آخرین خطای long polling تلگرام در حالت VPS.
+export const telegramPollState = sqliteTable("telegram_poll_state", {
+  id: integer("id").primaryKey(),
+  botKey: text("bot_key").notNull(),
+  nextOffset: integer("next_offset").notNull().default(0),
+  lastUpdateAt: text("last_update_at"),
+  lastError: text("last_error"),
+  updatedAt: text("updated_at").notNull().default(sql`(CURRENT_TIMESTAMP)`),
+});

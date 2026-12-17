@@ -4,15 +4,11 @@ import { getConfig } from "@/lib/config";
 import { countDaysInclusive, isValidDate, isValidTimeZone, todayKeyIn } from "@/lib/dates";
 import { getDatabaseRuntime, sqlite } from "@/db/context";
 import { LATEST_MIGRATION_VERSION } from "@/db/migrations";
-import {
-  bumpUserDashboards,
-  getDashboardByChatId,
-} from "@/lib/telegram/state";
-import { parseCallbackData } from "@/lib/telegram/callbacks";
-import type { InboxUser } from "@/lib/telegram/handler";
-import { enqueueInbox } from "@/lib/telegram/inbox";
+import { bumpUserDashboards } from "@/lib/telegram/state";
+import { ingestTelegramUpdate } from "@/lib/telegram/ingest";
+import { getPollingStatus } from "@/lib/telegram/poll-status";
 import { createSession, getUserIdBySessionToken } from "@/lib/telegram/sessions";
-import type { TelegramCallbackQuery, TelegramMessage, TelegramUpdate } from "@/lib/telegram/types";
+import type { TelegramUpdate } from "@/lib/telegram/types";
 import {
   createTaskCore,
   deleteTaskCore,
@@ -103,85 +99,12 @@ function webhookAnswer(callbackQueryId: string, text?: string): OperationResult 
   };
 }
 
-function inboxUser(from: TelegramCallbackQuery["from"] | TelegramMessage["from"]): InboxUser {
-  return { id: from?.id ?? 0, username: from?.username ?? null, firstName: from?.first_name ?? null };
-}
-
-function handleCallback(botKey: string, update: TelegramUpdate, cq: TelegramCallbackQuery): OperationResult {
-  if (!cq.from || cq.from.is_bot) return webhookAnswer(cq.id);
-  const message = cq.message;
-  if (!message || !message.chat || message.chat.type !== "private") {
-    return webhookAnswer(cq.id, "فقط در چت خصوصی");
-  }
-  const action = parseCallbackData(cq.data);
-  if (!action) return webhookAnswer(cq.id, "دکمهٔ نامعتبر");
-  const dashboard = getDashboardByChatId(message.chat.id);
-  const from = inboxUser(cq.from);
-  if (!dashboard) return webhookAnswer(cq.id, "این پیام قدیمی است؛ /start را بزن");
-  if (dashboard.messageId !== message.message_id) {
-    if (action.kind === "legacy") {
-      enqueueInbox(botKey, update.update_id, dashboard.chatId, "legacy", {
-        kind: "legacy",
-        chatId: dashboard.chatId,
-        messageId: dashboard.messageId ?? message.message_id,
-        from,
-      });
-      return webhookAnswer(cq.id, "این دکمه قدیمی است؛ راهنما را ببین");
-    }
-    return webhookAnswer(cq.id, "این پیام قدیمی است؛ داشبورد تازه را ببین");
-  }
-  if (action.kind === "legacy") {
-    enqueueInbox(botKey, update.update_id, dashboard.chatId, "legacy", {
-      kind: "legacy",
-      chatId: dashboard.chatId,
-      messageId: message.message_id,
-      from,
-    });
-    return webhookAnswer(cq.id, "این دکمه قدیمی است؛ راهنما را ببین");
-  }
-  enqueueInbox(botKey, update.update_id, dashboard.chatId, "callback", {
-    kind: "callback",
-    chatId: dashboard.chatId,
-    messageId: message.message_id,
-    from,
-    action,
-  });
-  return webhookAnswer(cq.id);
-}
-
-function handleMessage(botKey: string, update: TelegramUpdate, message: TelegramMessage): OperationResult {
-  if (!message.chat || !message.from || message.from.is_bot) return jsonResult({ ok: true });
-  if (message.chat.type !== "private") return jsonResult({ ok: true });
-  const text = typeof message.text === "string" ? message.text.trim() : "";
-  if (!text.startsWith("/")) {
-    if (!text) return jsonResult({ ok: true });
-    const dashboard = getDashboardByChatId(message.chat.id);
-    if (!dashboard || dashboard.view !== "add_title") return jsonResult({ ok: true });
-    enqueueInbox(botKey, update.update_id, message.chat.id, "text", {
-      kind: "text",
-      chatId: message.chat.id,
-      messageId: message.message_id,
-      from: inboxUser(message.from),
-      text,
-    });
-    return jsonResult({ ok: true });
-  }
-  const command = text.split(/\s+/, 1)[0].split("@")[0].toLowerCase();
-  if (!["/start", "/today", "/help", "/settings"].includes(command)) return jsonResult({ ok: true });
-  enqueueInbox(botKey, update.update_id, message.chat.id, "command", {
-    kind: "command",
-    command,
-    chatId: message.chat.id,
-    messageId: message.message_id,
-    from: inboxUser(message.from),
-  });
-  return jsonResult({ ok: true });
-}
-
 function handleTelegramWebhook(input: OperationInput): OperationResult {
   const config = getConfig();
   if (config.error) return errorResult("پیکربندی سرور کامل نیست", 503);
-  if (config.mode !== "telegram") return errorResult("not found", 404);
+  const webhookAllowed =
+    config.mode === "telegram" || (config.mode === "vps" && config.transport === "webhook");
+  if (!webhookAllowed) return errorResult("not found", 404);
   const secret = input.headers["x-telegram-bot-api-secret-token"] ?? null;
   if (!verifyWebhookSecret(secret, config.webhookSecret)) return errorResult("unauthorized", 401);
   let update: TelegramUpdate | null;
@@ -194,9 +117,10 @@ function handleTelegramWebhook(input: OperationInput): OperationResult {
     return errorResult("invalid update", 400);
   }
   try {
-    if (update.callback_query) return handleCallback(config.botKey, update, update.callback_query);
-    if (update.message) return handleMessage(config.botKey, update, update.message);
-    return jsonResult({ ok: true });
+    const ingested = ingestTelegramUpdate(config.botKey, update);
+    return ingested.callbackQueryId
+      ? webhookAnswer(ingested.callbackQueryId, ingested.callbackText)
+      : jsonResult({ ok: true });
   } catch (error) {
     console.error("[telegram] webhook store failed:", error instanceof Error ? error.message : error);
     return errorResult("temporarily unavailable", 500);
@@ -206,7 +130,7 @@ function handleTelegramWebhook(input: OperationInput): OperationResult {
 function handleTelegramSession(input: OperationInput): OperationResult {
   const config = getConfig();
   if (config.error) return errorResult("پیکربندی سرور کامل نیست", 503);
-  if (config.mode !== "telegram") return errorResult("not found", 404);
+  if (config.mode !== "telegram" && config.mode !== "vps") return errorResult("not found", 404);
   const rawInitData = getInitDataFromHeaders(input.headers);
   if (!rawInitData) return errorResult("init data is missing", 401);
   let init;
@@ -242,9 +166,16 @@ function handleTelegramSession(input: OperationInput): OperationResult {
 }
 
 function handleReady(): OperationResult {
-  const checks = { db: false, migrations: false, config: false, worker: false };
+  const checks = { db: false, migrations: false, config: false, worker: false, polling: false };
   const config = getConfig();
-  checks.config = config.mode === "local" ? !config.error : config.mode === "telegram" && !config.error;
+  const telegramLike = config.mode === "telegram" || config.mode === "vps";
+  checks.config = config.mode === "local" ? !config.error : telegramLike && !config.error;
+  if (config.mode === "vps" && config.transport === "polling" && !config.error) {
+    const polling = getPollingStatus();
+    checks.polling = polling.alive && polling.ok;
+  } else {
+    checks.polling = !config.error;
+  }
   try {
     sqlite.prepare("select 1").get();
     checks.db = true;
@@ -256,21 +187,23 @@ function handleReady(): OperationResult {
   }
   if (config.mode === "local") {
     checks.worker = true;
-  } else if (config.mode === "telegram" && checks.db) {
+  } else if (telegramLike && checks.db) {
     if (getDatabaseRuntime() === "durable-object") {
-      checks.worker = checks.migrations;
+      checks.worker = config.mode === "telegram" ? checks.migrations : false;
     } else {
       try {
         const row = sqlite
           .prepare("SELECT bot_key, last_heartbeat_at FROM worker_state WHERE id = 1")
           .get() as { bot_key: string; last_heartbeat_at: string } | undefined;
-        checks.worker = Boolean(row && row.bot_key === config.botKey && row.last_heartbeat_at >= sqlAfter(-20));
+        checks.worker =
+          Boolean(row && row.bot_key === config.botKey && row.last_heartbeat_at >= sqlAfter(-20)) &&
+          checks.polling;
       } catch {
         checks.worker = false;
       }
     }
   }
-  const ok = checks.db && checks.migrations && checks.config && checks.worker;
+  const ok = checks.db && checks.migrations && checks.config && checks.worker && checks.polling;
   return { status: ok ? 200 : 503, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }, body: JSON.stringify({ ok, checks }) };
 }
 
@@ -360,7 +293,7 @@ export function runApiOperation(kind: string, input: OperationInput): OperationR
                 return { task, replayed: true as const };
               }
             }
-            const task = createTaskCore(user.id, title, type, date, user.timezone, { enforceCaps: config.mode === "telegram" });
+            const task = createTaskCore(user.id, title, type, date, user.timezone, { enforceCaps: config.mode !== "local" });
             if (opId) {
               sqlite
                 .prepare("INSERT INTO task_operations (user_id, op_id, request_hash, task_id) VALUES (?, ?, ?, ?)")

@@ -236,6 +236,22 @@ const migrations: Migration[] = [
       }
     },
   },
+  {
+    version: 5,
+    name: "telegram-vps-polling",
+    up(sqlite) {
+      sqlite.exec(`
+        CREATE TABLE IF NOT EXISTS telegram_poll_state (
+          id INTEGER PRIMARY KEY,
+          bot_key TEXT NOT NULL,
+          next_offset INTEGER NOT NULL DEFAULT 0,
+          last_update_at TEXT,
+          last_error TEXT,
+          updated_at TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP)
+        );
+      `);
+    },
+  },
 ];
 
 export const LATEST_MIGRATION_VERSION = migrations.reduce(

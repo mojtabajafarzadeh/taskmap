@@ -26,3 +26,22 @@ PORT      port to listen on        (default 3100)
 HOSTNAME  interface to bind to     (default 127.0.0.1; use 0.0.0.0 to expose)
 
 Example (Linux / macOS):  PORT=8080 ./start.sh
+
+Telegram on a VPS (Node + Mini App)
+-----------------------------------
+Run one always-on process behind an HTTPS reverse proxy to 127.0.0.1:3100
+(for example Caddy: reverse_proxy 127.0.0.1:3100) and set environment variables
+before ./start.sh (never put secrets in this package):
+
+  TASKMAP_MODE=vps
+  TELEGRAM_BOT_TOKEN=...
+  TELEGRAM_WEBAPP_URL=https://taskmap.example.com
+  TELEGRAM_VPS_TRANSPORT=polling   # default; or webhook (needs TELEGRAM_WEBHOOK_SECRET)
+  SQLITE_PATH=./data/tasks.db
+
+Then run `npm run telegram:setup` once from the TaskMap source checkout (the
+release package does not include the setup script) and enable the same HTTPS URL
+as the Mini App in @BotFather. Polling deletes any Telegram webhook; a second
+poller/webhook causes a 409 in the log. Back up the data/ folder and WAL files.
+Cloudflare Worker mode still uses TASKMAP_MODE=telegram and its Durable Object
+database; the VPS data/tasks.db is separate.

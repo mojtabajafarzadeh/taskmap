@@ -39,6 +39,7 @@ test("fresh database migrates to the latest version with a local user", () => {
       "telegram_inbox",
       "telegram_outbox",
       "telegram_sessions",
+      "telegram_poll_state",
       "worker_state",
     ]) {
       const row = db.sqlite

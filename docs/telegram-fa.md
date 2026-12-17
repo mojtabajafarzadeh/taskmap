@@ -1,8 +1,8 @@
 # راهنمای ربات تلگرام و Mini App تسک‌مپ
 
-این سند راهنمای پیاده‌سازی، راه‌اندازی و استفاده از حالت تلگرام TaskMap است. حالت
-محلی (بدون متغیرهای تلگرام) تک‌کاربره می‌ماند. برای حالت تلگرام باید
-`TASKMAP_MODE=telegram` صریح باشد؛ تنظیم توکن/secret بدون حالت یا پیکربندی ناقص
+این سند راهنمای پیاده‌سازی، راه‌اندازی و استفاده از حالت‌های تلگرام TaskMap است. حالت
+محلی (بدون متغیرهای تلگرام) تک‌کاربره می‌ماند. برای حالت‌های تلگرام باید
+`TASKMAP_MODE=telegram` (Webhook) یا `TASKMAP_MODE=vps` (فقط Node/VPS؛ Long Polling پیش‌فرض) صریح باشد؛ تنظیم توکن/secret بدون حالت یا پیکربندی ناقص
 خطای `503` و صفحهٔ خطای پیکربندی می‌دهد و هرگز بی‌صدا به حالت محلی برنمی‌گردد.
 
 ## تصمیم‌های محصولی
@@ -56,6 +56,14 @@
      -e TELEGRAM_WEBAPP_URL=https://taskmap.example.com \
      taskmap
    ```
+
+## حالت VPS (Node + Long Polling + Mini App)
+مود `TASKMAP_MODE=vps` فقط روی Node/VPS اجرا می‌شود و همان ربات، داشبورد، افزودن تعاملی، Mini App، نشست‌ها و محدودیت‌های تلگرام را ارائه می‌دهد؛ اما آپدیت‌ها را به‌صورت پیش‌فرض با **long polling** می‌گیرد و به Webhook Secret یا مسیر عمومی Webhook نیاز ندارد. Mini App همچنان به `TELEGRAM_WEBAPP_URL` عمومی HTTPS نیاز دارد.
+1. TaskMap و reverse proxy با HTTPS (مثلاً Caddy یا Nginx + Let's Encrypt) را روی یک دامنهٔ عمومی اجرا کنید که به `127.0.0.1:3100` (یا پورت dev) وصل می‌شود و همان origin را برای Mini App به کار ببرید.
+2. در `.env` یا محیط اجرا بگذارید: `TASKMAP_MODE=vps`، `TELEGRAM_BOT_TOKEN`، `TELEGRAM_WEBAPP_URL=https://...`؛ `TELEGRAM_VPS_TRANSPORT` پیش‌فرض `polling` است و فقط برای `webhook` نیاز به `TELEGRAM_WEBHOOK_SECRET` دارید.
+3. با `npm run build && npm start` (یا launcher بستهٔ release) یک پروسهٔ همیشه‌روشن Node با volume/دیسک پایدار برای `data/tasks.db` اجرا کنید؛ فقط یک poller هم‌زمان.
+4. یک‌بار `npm run telegram:setup` را اجرا کنید. در polling، اسکریپت Webhook را حذف می‌کند و خالی بودن آن را بررسی می‌کند؛ در webhook آن را ست می‌کند. سپس در BotFather همان `TELEGRAM_WEBAPP_URL` را در Configure Mini App فعال کنید.
+5. در حالت polling، نشست یا اجرای هم‌زمان دیگری (Poller دوم یا Webhook فعال) خطای ۴۰۹ در لاگ می‌دهد؛ setup را دوباره اجرا کنید. تغییر `TELEGRAM_VPS_TRANSPORT` نیازمند restart و setup دوباره است. دادهٔ VPS در فایل SQLite جداست و با Durable Object همگام نمی‌شود؛ از volume و WAL پشتیبان بگیرید.
 
 ## حالت Cloudflare Workers
 برای اجرای ربات روی Cloudflare Workers از شاخهٔ `worker` و `wrangler.jsonc` استفاده کنید. کل SQLite و صف پس‌زمینه در یک Durable Object با نام `global` از کلاس `TaskmapStore` است؛ D1، R2 و Containers استفاده نمی‌شوند.

@@ -17,7 +17,7 @@ function ensureNodeHeartbeat() {
   const now = Date.now();
   if (now - lastHeartbeatAt < 5000) return;
   const config = getConfig();
-  if (config.mode !== "telegram" || config.error) return;
+  if ((config.mode !== "telegram" && config.mode !== "vps") || config.error) return;
   try {
     updateHeartbeat(config.botKey, nodeRuntime);
     lastHeartbeatAt = now;

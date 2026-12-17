@@ -1,5 +1,5 @@
 import { getConfig } from "@/lib/config";
-import type { InlineKeyboardMarkup, TelegramSentMessage } from "./types";
+import type { InlineKeyboardMarkup, TelegramSentMessage, TelegramUpdate } from "./types";
 
 const REQUEST_TIMEOUT_MS = 8000;
 
@@ -49,6 +49,13 @@ export class TelegramMessageGoneError extends TelegramApiError {
   }
 }
 
+export class TelegramPollingConflictError extends TelegramApiError {
+  constructor(method: string, description: string) {
+    super(method, 409, description);
+    this.name = "TelegramPollingConflictError";
+  }
+}
+
 function mapTelegramError(
   method: string,
   code: number,
@@ -58,6 +65,14 @@ function mapTelegramError(
   const lower = description.toLowerCase();
   if (code === 429 && typeof retryAfter === "number") {
     return new TelegramRateLimitError(method, description, retryAfter);
+  }
+  if (
+    code === 409 &&
+    (lower.includes("webhook") ||
+      lower.includes("getupdates") ||
+      lower.includes("terminated by other"))
+  ) {
+    return new TelegramPollingConflictError(method, description);
   }
   if (lower.includes("message is not modified")) {
     return new TelegramMessageNotModifiedError(method, description);
@@ -92,9 +107,13 @@ function botMethodUrl(method: string) {
   return `${config.apiBase}/bot${config.botToken}/${prefix}${method}`;
 }
 
-async function callTelegram<T>(method: string, params: Record<string, unknown>): Promise<T> {
+async function callTelegram<T>(
+  method: string,
+  params: Record<string, unknown>,
+  timeoutMs = REQUEST_TIMEOUT_MS,
+): Promise<T> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     let res: Response;
     try {
@@ -161,5 +180,25 @@ export async function deleteMessage(chatId: number, messageId: number) {
   return callTelegram<boolean>("deleteMessage", {
     chat_id: chatId,
     message_id: messageId,
+  });
+}
+
+export async function getUpdates(offset: number, timeoutSeconds: number): Promise<TelegramUpdate[]> {
+  return callTelegram<TelegramUpdate[]>(
+    "getUpdates",
+    {
+      offset,
+      timeout: timeoutSeconds,
+      allowed_updates: ["message", "callback_query"],
+      limit: 100,
+    },
+    (timeoutSeconds + 15) * 1000,
+  );
+}
+
+export async function answerCallbackQuery(callbackQueryId: string, text?: string) {
+  return callTelegram<boolean>("answerCallbackQuery", {
+    callback_query_id: callbackQueryId,
+    ...(text ? { text: text.slice(0, 200) } : {}),
   });
 }

@@ -42,11 +42,11 @@ export function wakeTelegramWorker() {
   }, 0);
 }
 
-/** worker پایدار Node/VPS؛ فقط در حالت تلگرام اجرا می‌شود. */
+/** worker پایدار Node/VPS؛ در حالت‌های telegram و vps اجرا می‌شود. */
 export function startTelegramWorker() {
   if (globalForWorker.__taskmapTelegramWorker) return;
   const config = getConfig();
-  if (config.mode !== "telegram") return;
+  if (config.mode !== "telegram" && config.mode !== "vps") return;
   if (config.error) {
     console.error("[telegram] worker not started: configuration is incomplete");
     return;

@@ -19,7 +19,7 @@ export default function HomePage() {
   }
   return (
     <TaskManager
-      telegramMode={config.mode === "telegram"}
+      telegramMode={config.mode === "telegram" || config.mode === "vps"}
       botUsername={config.botUsername || null}
     />
   );

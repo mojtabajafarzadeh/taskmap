@@ -1,7 +1,9 @@
-export type AppMode = "local" | "telegram";
+export type AppMode = "local" | "telegram" | "vps";
+export type TelegramTransport = "none" | "polling" | "webhook";
 
 export type AppConfig = {
   mode: AppMode;
+  transport: TelegramTransport;
   testEnvironment: boolean;
   apiBase: string;
   botToken: string;
@@ -30,14 +32,18 @@ export function getConfig(): AppConfig {
   const secret = env.TELEGRAM_WEBHOOK_SECRET?.trim() ?? "";
   const webAppUrlRaw = env.TELEGRAM_WEBAPP_URL?.trim() ?? "";
   const webhookUrlRaw = env.TELEGRAM_WEBHOOK_URL?.trim() ?? "";
+  const vpsTransportRaw = env.TELEGRAM_VPS_TRANSPORT?.trim().toLowerCase() ?? "";
   const botUsername = (env.TELEGRAM_BOT_USERNAME?.trim() ?? "").replace(/^@/, "");
   const defaultTimezone = env.TELEGRAM_DEFAULT_TIMEZONE?.trim() || "Asia/Tehran";
   const testEnvironment = env.TELEGRAM_TEST_ENV === "1";
 
-  const telegramVarsPresent = Boolean(token || secret || webAppUrlRaw || webhookUrlRaw);
+  const telegramVarsPresent = Boolean(
+    token || secret || webAppUrlRaw || webhookUrlRaw || vpsTransportRaw,
+  );
 
   const base: AppConfig = {
     mode: "local",
+    transport: "none",
     testEnvironment: false,
     apiBase: (env.TELEGRAM_API_BASE ?? "https://api.telegram.org").replace(/\/+$/, ""),
     botToken: "",
@@ -54,7 +60,7 @@ export function getConfig(): AppConfig {
   if (!modeRaw) {
     if (telegramVarsPresent) {
       const detail =
-        "Telegram variables are set but TASKMAP_MODE is missing; set TASKMAP_MODE=telegram or TASKMAP_MODE=local.";
+        "Telegram variables are set but TASKMAP_MODE is missing; set TASKMAP_MODE=local, TASKMAP_MODE=telegram or TASKMAP_MODE=vps.";
       console.error(`[config] ${detail}`);
       return { ...base, error: "config_incomplete", errorDetail: detail };
     }
@@ -63,13 +69,38 @@ export function getConfig(): AppConfig {
 
   if (modeRaw === "local") return base;
 
-  if (modeRaw !== "telegram") {
-    const detail = "TASKMAP_MODE must be local or telegram.";
+  if (modeRaw !== "telegram" && modeRaw !== "vps") {
+    const detail = "TASKMAP_MODE must be local, telegram or vps.";
     console.error(`[config] ${detail}`);
     return { ...base, error: "config_invalid", errorDetail: detail };
   }
 
+  if (modeRaw === "vps" && env.TASKMAP_RUNTIME === "worker") {
+    const detail =
+      "TASKMAP_MODE=vps is Node/VPS only; use TASKMAP_MODE=telegram on Cloudflare Workers.";
+    console.error(`[config] ${detail}`);
+    return {
+      ...base,
+      mode: "vps",
+      error: "config_invalid",
+      errorDetail: detail,
+    };
+  }
+
+  const isVps = modeRaw === "vps";
   const errors: string[] = [];
+  let transport: TelegramTransport = "webhook";
+  if (isVps) {
+    if (!vpsTransportRaw || vpsTransportRaw === "polling") {
+      transport = "polling";
+    } else if (vpsTransportRaw === "webhook") {
+      transport = "webhook";
+    } else {
+      errors.push("TELEGRAM_VPS_TRANSPORT must be polling or webhook");
+      transport = "polling";
+    }
+  }
+  const usesWebhook = transport === "webhook";
 
   let botId = "";
   if (!token) {
@@ -80,10 +111,12 @@ export function getConfig(): AppConfig {
     else botId = match[1];
   }
 
-  if (!secret) {
-    errors.push("TELEGRAM_WEBHOOK_SECRET is missing");
-  } else if (!/^[A-Za-z0-9_-]{1,256}$/.test(secret)) {
-    errors.push("TELEGRAM_WEBHOOK_SECRET has invalid characters or length");
+  if (usesWebhook) {
+    if (!secret) {
+      errors.push("TELEGRAM_WEBHOOK_SECRET is missing");
+    } else if (!/^[A-Za-z0-9_-]{1,256}$/.test(secret)) {
+      errors.push("TELEGRAM_WEBHOOK_SECRET has invalid characters or length");
+    }
   }
 
   let webAppUrl = "";
@@ -100,7 +133,7 @@ export function getConfig(): AppConfig {
     }
   }
 
-  if (webhookUrlRaw) {
+  if (usesWebhook && webhookUrlRaw) {
     const hook = validUrl(webhookUrlRaw);
     if (!hook) {
       errors.push("TELEGRAM_WEBHOOK_URL is not a valid URL");
@@ -133,9 +166,10 @@ export function getConfig(): AppConfig {
     console.error(`[config] Telegram mode is not ready: ${detail}`);
     return {
       ...base,
-      mode: "telegram",
+      mode: modeRaw,
+      transport,
       testEnvironment,
-      apiBase: apiBaseUrl && apiBaseUrl.protocol === "https:" ? apiBaseRaw : base.apiBase,
+      apiBase: apiBaseUrl ? apiBaseRaw : base.apiBase,
       webAppUrl,
       error: "config_incomplete",
       errorDetail: detail,
@@ -144,21 +178,41 @@ export function getConfig(): AppConfig {
 
   return {
     ...base,
-    mode: "telegram",
+    mode: modeRaw,
+    transport,
     testEnvironment,
     apiBase: apiBaseRaw,
     botToken: token,
     botKey: `${botId}:${testEnvironment ? "test" : "prod"}`,
-    webhookSecret: secret,
+    webhookSecret: usesWebhook ? secret : "",
     webAppUrl,
     initDataMaxAge,
   };
 }
 
-/** حالت تلگرام فقط وقتی پیکربندی کامل باشد؛ خطای پیکربندی هرگز به حالت محلی برنمی‌گردد. */
+/** حالت تلگرام (Worker یا VPS) فقط وقتی پیکربندی کامل باشد؛ خطا هرگز به حالت محلی برنمی‌گردد. */
 export function isTelegramMode() {
   const config = getConfig();
-  return config.mode === "telegram" && !config.error;
+  return (config.mode === "telegram" || config.mode === "vps") && !config.error;
+}
+
+export function isVpsMode() {
+  const config = getConfig();
+  return config.mode === "vps" && !config.error;
+}
+
+export function isWebhookMode() {
+  const config = getConfig();
+  return (
+    (config.mode === "telegram" || config.mode === "vps") &&
+    config.transport === "webhook" &&
+    !config.error
+  );
+}
+
+export function isPollingMode() {
+  const config = getConfig();
+  return config.mode === "vps" && config.transport === "polling" && !config.error;
 }
 
 export function isLocalMode() {

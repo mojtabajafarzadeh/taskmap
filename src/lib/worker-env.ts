@@ -29,6 +29,7 @@ export function exposeWorkerEnv(env: unknown) {
     "TELEGRAM_INIT_DATA_MAX_AGE",
     "TELEGRAM_TEST_ENV",
     "TELEGRAM_API_BASE",
+    "TELEGRAM_VPS_TRANSPORT",
   ]) {
     const value = (env as Record<string, unknown>)[key];
     if (typeof value === "string" && value.length > 0) remap[key] = value;
