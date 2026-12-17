@@ -119,13 +119,19 @@ test("config: VPS mode uses polling by default and supports optional webhook", (
   });
   withEnv({ ...VPS, TELEGRAM_WEBAPP_URL: "http://localhost:3000" }, () => {
     const config = getConfig();
-    assert.equal(config.error, null, "localhost HTTP is allowed for local development");
+    assert.equal(config.error, null, "localhost Mini App URL is allowed for local development");
     assert.equal(config.botKey, "123456:prod");
+    assert.equal(config.webAppUrl, "http://localhost:3000/");
   });
   withEnv({ ...VPS, TELEGRAM_TEST_ENV: "1", TELEGRAM_WEBAPP_URL: "http://localhost:3000" }, () => {
     const config = getConfig();
     assert.equal(config.error, null);
     assert.equal(config.botKey, "123456:test");
+  });
+  withEnv({ ...VPS, TELEGRAM_API_BASE: "http://127.0.0.1:8081" }, () => {
+    const config = getConfig();
+    assert.equal(config.error, null, "localhost Bot API base is allowed for local testing");
+    assert.equal(config.apiBase, "http://127.0.0.1:8081");
   });
   withEnv({ ...VPS, TASKMAP_RUNTIME: "worker" }, () => {
     assert.ok(getConfig().error, "vps mode is Node/VPS only");

@@ -1,5 +1,8 @@
-# For `npm run cf:preview` only. Never commit real secrets.
+# For `npm run cf:preview` only (Cloudflare Worker preview). Never commit real secrets.
+# Local/VPS runs use .env instead; this file is not read by `npm run dev`, `npm start`,
+# or `TASKMAP_MODE=vps`.
 # Copy to .dev.vars and fill with a test bot token or your real bot token.
+# TASKMAP_MODE must stay "telegram" here; TELEGRAM_VPS_TRANSPORT is not used in preview.
 TASKMAP_MODE=telegram
 TASKMAP_RUNTIME=worker
 TELEGRAM_BOT_TOKEN=

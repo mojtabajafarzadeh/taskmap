@@ -167,8 +167,8 @@ export function getConfig(): AppConfig {
   const apiBaseUrl = validUrl(apiBaseRaw);
   if (!apiBaseUrl) {
     errors.push("TELEGRAM_API_BASE is not a valid URL");
-  } else if (apiBaseUrl.protocol !== "https:" && !(testEnvironment && apiBaseUrl.protocol === "http:")) {
-    errors.push("TELEGRAM_API_BASE must be HTTPS");
+  } else if (!urlProtocolAllowed(apiBaseUrl) && !testEnvironment) {
+    errors.push("TELEGRAM_API_BASE must be HTTPS (HTTP is only allowed on localhost or with TELEGRAM_TEST_ENV=1)");
   }
 
   let initDataMaxAge = 300;
